@@ -11,6 +11,8 @@ module.exports = {
         .setDescription("Mostra como adicionar a Nina a um servidor."),
 
     async execute(interaction) {
+        await interaction.deferReply();
+
         const clientId =
             process.env.CLIENT_ID ||
             interaction.applicationId ||
@@ -74,7 +76,7 @@ module.exports = {
             }
         ]);
 
-        return interaction.reply({
+        return interaction.editReply({
             embeds: [embed],
             components: [buttons]
         });
