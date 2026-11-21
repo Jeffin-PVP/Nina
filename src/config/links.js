@@ -1,5 +1,5 @@
 module.exports = {
-    site: "https://jeffin-pvp.github.io/Site-Nina/",
+    site: "https://nina.injectcloud.space/website/",
     painel: "https://nina.injectcloud.space/panel",
 
     // Coloque aqui o link real da hospedagem
@@ -8,5 +8,5 @@ module.exports = {
     // Link do servidor oficial da Nina
     suporte: "https://discord.com/invite/Kk4AbujYTF",
 
-    docs: "https://jeffin-pvp.github.io/Site-Nina/docs.html"
+    docs: "https://nina.injectcloud.space/website/docs.html"
 };
