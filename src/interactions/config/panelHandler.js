@@ -27,6 +27,8 @@ const ServerStatsManager = require("../../managers/ServerStatsManager");
 const AntiNukeRepository = require("../../database/repositories/AntiNukeRepository");
 const TempVoiceRepository = require("../../database/repositories/TempVoiceRepository");
 const TempVoiceManager = require("../../managers/TempVoiceManager");
+const TempChatRepository = require("../../database/repositories/TempChatRepository");
+const TempChatManager = require("../../managers/TempChatManager");
 const VoiceRecordingRepository = require("../../database/repositories/VoiceRecordingRepository");
 const RecordingApi = require("../../services/RecordingService");
 const AutorolePanelManager = require("../../managers/AutorolePanelManager");
@@ -576,6 +578,108 @@ async function execute(interaction) {
         return interaction.update(await ConfigPanelManager.build(interaction, "voicerec"));
     }
 
+    if (id.startsWith("config_tempchat:")) {
+        const target = id.split(":")[1];
+        const guildId = interaction.guild.id;
+        const c = await TempChatRepository.get(guildId);
+
+        if (target === "enabled") {
+            if (!c.category_id || !c.panel_channel_id) {
+                return ui.caution(interaction, "Crie primeiro a estrutura do TempChat.", "TempChat");
+            }
+            await interaction.deferUpdate();
+            await TempChatManager.configure(interaction.guild, { enabled: !c.enabled });
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "category") {
+            const channel = interaction.channels?.get(interaction.values[0])
+                ?? interaction.guild.channels.cache.get(interaction.values[0]);
+            if (!channel || channel.type !== 4) return ui.fail(interaction, "Selecione uma categoria válida.", "Categoria inválida");
+            await interaction.deferUpdate();
+            await TempChatManager.configure(interaction.guild, { category_id: channel.id });
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "panel") {
+            const channel = interaction.channels?.get(interaction.values[0])
+                ?? interaction.guild.channels.cache.get(interaction.values[0]);
+            if (!channel || channel.type !== 0) return ui.fail(interaction, "Selecione um canal de texto válido.", "Canal inválido");
+            await interaction.deferUpdate();
+            await TempChatManager.configure(interaction.guild, { panel_channel_id: channel.id });
+            await TempChatManager.postCreationPanel(channel);
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "role") {
+            const role = interaction.roles?.first()
+                ?? (interaction.values?.[0] ? interaction.guild.roles.cache.get(interaction.values[0]) : null);
+            if (!role || role.managed || role.id === interaction.guild.id) return ui.fail(interaction, "Selecione um cargo normal.", "Cargo inválido");
+            await interaction.deferUpdate();
+            await TempChatManager.configure(interaction.guild, { manager_role_id: role.id, admin_manage: true });
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "setup") {
+            await interaction.deferUpdate();
+            const result = await TempChatManager.setup(interaction.guild, { categoryId: c.category_id, panelChannelId: c.panel_channel_id });
+            await TempChatManager.configure(interaction.guild, { enabled: true, category_id: result.category.id, panel_channel_id: result.panel.id });
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "clear") {
+            await interaction.deferUpdate();
+            await TempChatManager.removeAllRooms(interaction.guild);
+            return interaction.editReply(await ConfigPanelManager.build(interaction, "tempchat"));
+        }
+        if (target === "name") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_name").setTitle("Nome dos chats");
+            modal.addComponents(new ActionRowBuilder().addComponents(
+                new TextInputBuilder().setCustomId("nome").setLabel("Modelo do nome").setPlaceholder("Ex.: 💬 {user}").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(90).setValue(c.name_template)
+            ));
+            return interaction.showModal(modal);
+        }
+        if (target === "limits") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_limits").setTitle("Limites do TempChat");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("porusuario").setLabel("Máximo por usuário").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.max_rooms_per_user))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("servidor").setLabel("Máximo de chats no servidor").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.max_rooms_per_guild))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("pessoas").setLabel("Máximo de pessoas por chat").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.max_limit))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("padrao").setLabel("Limite padrão (0 = sem limite)").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.default_limit)))
+            );
+            return interaction.showModal(modal);
+        }
+        if (target === "duration") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_duration").setTitle("Duração dos chats");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("minimo").setLabel("Tempo mínimo em minutos").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.min_duration))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("maximo").setLabel("Tempo máximo em minutos").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.max_duration))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("padrao").setLabel("Duração padrão").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.default_duration))),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("graca").setLabel("Graça para chat vazio (minutos)").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(c.empty_grace_minutes)))
+            );
+            return interaction.showModal(modal);
+        }
+        if (target === "blocked") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_blocked").setTitle("Usuários e cargos proibidos");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("usuarios").setLabel("IDs de usuários (separados por vírgula)").setStyle(TextInputStyle.Short).setRequired(false).setValue(c.prohibited_user_ids === "[]" ? "" : c.prohibited_user_ids)),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("cargos").setLabel("IDs de cargos (separados por vírgula)").setStyle(TextInputStyle.Short).setRequired(false).setValue(c.prohibited_role_ids === "[]" ? "" : c.prohibited_role_ids))
+            );
+            return interaction.showModal(modal);
+        }
+        if (target === "permissions") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_permissions").setTitle("Permissões do dono");
+            const labels = [["renomear","Renomear (on/off)",c.owner_rename],["bloquear","Bloquear (on/off)",c.owner_lock],["limite","Alterar limite (on/off)",c.owner_limit],["convidar","Convidar (on/off)",c.owner_invite]];
+            modal.addComponents(...labels.map(([id,label,value]) => new ActionRowBuilder().addComponents(
+                new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setValue(value ? "on" : "off")
+            )));
+            return interaction.showModal(modal);
+        }
+        if (target === "permissions2") {
+            const modal = new ModalBuilder().setCustomId("config_submit:tempchat_permissions2").setTitle("Mais permissões do dono");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("transferir").setLabel("Transferir (on/off)").setStyle(TextInputStyle.Short).setRequired(true).setValue(c.owner_transfer ? "on" : "off")),
+                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("excluir").setLabel("Excluir (on/off)").setStyle(TextInputStyle.Short).setRequired(true).setValue(c.owner_delete ? "on" : "off"))
+            );
+            return interaction.showModal(modal);
+        }
+    }
+
     if (id.startsWith("config_tempvoice:")) {
         const target = id.split(":")[1];
         const guildId = interaction.guild.id;
@@ -826,8 +930,82 @@ async function execute(interaction) {
         }
     }
 
-    if (id.startsWith("config_modal:")) {
+    if (id.startsWith("config_modal:") || id.startsWith("config_submit:")) {
         const type = id.split(":")[1];
+
+    if (type === "tempchat_name") {
+        const value = interaction.fields.getTextInputValue("nome").trim();
+        if (!value) return ui.caution(interaction, "O nome não pode ficar vazio.", "Nome inválido");
+        await TempChatManager.configure(interaction.guild, { name_template: value });
+        return ui.respond(interaction, ui.success("O modelo de nome dos chats foi atualizado.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "tempchat_limits") {
+        const perUser = Number.parseInt(interaction.fields.getTextInputValue("porusuario"), 10);
+        const server = Number.parseInt(interaction.fields.getTextInputValue("servidor"), 10);
+        const maxPeople = Number.parseInt(interaction.fields.getTextInputValue("pessoas"), 10);
+        const defaultPeople = Number.parseInt(interaction.fields.getTextInputValue("padrao"), 10);
+        if ([perUser, server, maxPeople, defaultPeople].some(value => !Number.isInteger(value) || value < 0)) {
+            return ui.caution(interaction, "Todos os limites precisam ser números positivos.", "Valor inválido");
+        }
+        if (perUser > server || maxPeople > 99 || defaultPeople > maxPeople) {
+            return ui.caution(interaction, "Revise os limites: máximo por usuário ≤ máximo do servidor e limite padrão ≤ máximo por chat.", "Valor inválido");
+        }
+        await TempChatManager.configure(interaction.guild, {
+            max_rooms_per_user: perUser,
+            max_rooms_per_guild: server,
+            max_limit: maxPeople,
+            default_limit: defaultPeople
+        });
+        return ui.respond(interaction, ui.success("Os limites do TempChat foram atualizados.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "tempchat_duration") {
+        const min = Number.parseInt(interaction.fields.getTextInputValue("minimo"), 10);
+        const max = Number.parseInt(interaction.fields.getTextInputValue("maximo"), 10);
+        const defaultDuration = Number.parseInt(interaction.fields.getTextInputValue("padrao"), 10);
+        const grace = Number.parseInt(interaction.fields.getTextInputValue("graca"), 10);
+        if ([min, max, defaultDuration, grace].some(value => !Number.isInteger(value) || value < 0) || min > max || defaultDuration < min || defaultDuration > max) {
+            return ui.caution(interaction, "A duração padrão deve ficar entre os limites mínimo e máximo.", "Valor inválido");
+        }
+        await TempChatManager.configure(interaction.guild, {
+            min_duration: min,
+            max_duration: max,
+            default_duration: defaultDuration,
+            empty_grace_minutes: grace
+        });
+        return ui.respond(interaction, ui.success("Os tempos do TempChat foram atualizados.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "tempchat_blocked") {
+        const parse = input => input.split(",").map(value => value.trim()).filter(value => /^\d+$/.test(value));
+        const users = parse(interaction.fields.getTextInputValue("usuarios"));
+        const roles = parse(interaction.fields.getTextInputValue("cargos"));
+        await TempChatRepository.set(interaction.guild.id, {
+            prohibited_user_ids: JSON.stringify(users),
+            prohibited_role_ids: JSON.stringify(roles)
+        });
+        return ui.respond(interaction, ui.success("Usuários e cargos proibidos foram atualizados.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "tempchat_permissions") {
+        const read = id => interaction.fields.getTextInputValue(id).trim().toLowerCase() === "on";
+        await TempChatManager.configure(interaction.guild, {
+            owner_rename: read("renomear"),
+            owner_lock: read("bloquear"),
+            owner_limit: read("limite"),
+            owner_invite: read("convidar")
+        });
+        return ui.respond(interaction, ui.success("As permissões do dono foram atualizadas.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "tempchat_permissions2") {
+        await TempChatManager.configure(interaction.guild, {
+            owner_transfer: interaction.fields.getTextInputValue("transferir").trim().toLowerCase() === "on",
+            owner_delete: interaction.fields.getTextInputValue("excluir").trim().toLowerCase() === "on"
+        });
+        return ui.respond(interaction, ui.success("As permissões avançadas do dono foram atualizadas.", "TempChat atualizado", interaction), { ephemeral: true });
+    }
 
         if (type === "tempvoice_name") {
         const value = interaction.fields.getTextInputValue("nome").trim();

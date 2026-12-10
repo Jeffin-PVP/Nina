@@ -50,6 +50,13 @@ const tempVoiceModals =
 const tempVoiceUsers =
     require("../interactions/tempVoice/userSelectHandler");
 
+const tempChatButtons =
+    require("../interactions/tempChat/buttonHandler");
+const tempChatModals =
+    require("../interactions/tempChat/modalHandler");
+const tempChatUsers =
+    require("../interactions/tempChat/userSelectHandler");
+
 const voiceRecording =
     require("../interactions/voiceRecording/handler");
 
@@ -119,6 +126,9 @@ module.exports = {
 
                     return tempVoiceModals.execute(interaction);
 
+                }
+                if (interaction.customId.startsWith("tempchat_modal:")) {
+                    return tempChatModals.execute(interaction);
                 }
 
                 if (interaction.customId.startsWith("verify:")) {
@@ -195,6 +205,9 @@ module.exports = {
                     return tempVoiceButtons.execute(interaction);
 
                 }
+                if (interaction.customId.startsWith("tempchat:")) {
+                    return tempChatButtons.execute(interaction);
+                }
 
                 if (interaction.customId.startsWith("amongus:")) {
                     if (interaction.customId.startsWith("amongus:code:")) return amongUs.showCode(interaction);
@@ -240,6 +253,9 @@ module.exports = {
                 if (interaction.customId.startsWith("tempvoice_select:")) {
                     return tempVoiceUsers.execute(interaction);
                 }
+                if (interaction.customId.startsWith("tempchat_select:")) {
+                    return tempChatUsers.execute(interaction);
+                }
 
                 return;
 
@@ -273,6 +289,10 @@ module.exports = {
             return CommandManager.execute(interaction);
 
         } catch (error) {
+
+            if (error?.code === 10003 || error?.code === 10062) {
+                return;
+            }
 
             console.error("Erro na interação:", error);
 
