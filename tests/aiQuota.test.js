@@ -21,6 +21,13 @@ test("limite pessoal da IA é compartilhado entre servidores e pode ser ilimitad
         assert.equal(second.reason, "user");
         assert.equal(second.current, 1);
 
+        const users = await AiRepository.listGlobalDailyUsers({ date, limit: 101 });
+        const listedUser = users.find(user => user.user_id === userId);
+        assert.ok(listedUser);
+        assert.equal(listedUser.configured, 1);
+        assert.equal(listedUser.daily_limit, 1);
+        assert.equal(listedUser.used, 1);
+
         await AiRepository.setUserDailyLimit(userId, null);
         const unlimited = await AiRepository.consumeGlobalDailyUsage(userId, null, date);
         assert.equal(unlimited.allowed, true);

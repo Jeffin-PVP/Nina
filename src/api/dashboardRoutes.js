@@ -36,6 +36,31 @@ module.exports = (client) => {
     =========================
     */
 
+    router.get("/users/ai-limits", async (req, res) => {
+        const offset = Number.parseInt(req.query.offset, 10);
+        if (req.query.offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+            return res.status(400).json({ error: "O deslocamento da lista é inválido." });
+        }
+
+        try {
+            const rows = await AiRepository.listGlobalDailyUsers({ limit: 101, offset: offset || 0 });
+            const users = rows.slice(0, 100).map(row => {
+                const user = client.users.cache.get(row.user_id);
+                return {
+                    userId: row.user_id,
+                    username: user?.globalName || user?.username || null,
+                    configured: Boolean(row.configured),
+                    limit: row.daily_limit === null ? null : Number(row.daily_limit),
+                    used: Number(row.used)
+                };
+            });
+            res.json({ users, offset: offset || 0, hasMore: rows.length > 100 });
+        } catch (error) {
+            console.error("[Dashboard/Limites de IA]", error);
+            res.status(500).json({ error: "Não foi possível carregar a lista de uso da IA." });
+        }
+    });
+
     router.get("/users/:id/ai-limit", async (req, res) => {
         const userId = String(req.params.id || "").trim();
         if (!SNOWFLAKE_ID.test(userId)) return res.status(400).json({ error: "ID de usuário do Discord inválido." });

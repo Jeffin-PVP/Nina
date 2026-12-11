@@ -148,6 +148,25 @@ class AiRepository {
         return Number(row?.count || 0);
     }
 
+    static async listGlobalDailyUsers({ date = new Date().toISOString().slice(0, 10), limit = 100, offset = 0 } = {}) {
+        return database.all(
+            `SELECT users.user_id,
+                    CASE WHEN limits.user_id IS NULL THEN 0 ELSE 1 END AS configured,
+                    limits.daily_limit,
+                    COALESCE(usage.count, 0) AS used
+             FROM (
+                 SELECT user_id FROM ai_user_daily_limits
+                 UNION
+                 SELECT user_id FROM ai_user_daily_usage WHERE date = ?
+             ) AS users
+             LEFT JOIN ai_user_daily_limits AS limits ON limits.user_id = users.user_id
+             LEFT JOIN ai_user_daily_usage AS usage ON usage.user_id = users.user_id AND usage.date = ?
+             ORDER BY configured DESC, used DESC, users.user_id ASC
+             LIMIT ? OFFSET ?`,
+            [date, date, Math.min(Math.max(Number(limit) || 100, 1), 101), Math.max(Number(offset) || 0, 0)]
+        );
+    }
+
     static async consumeGlobalDailyUsage(userId, limit = null, date = new Date().toISOString().slice(0, 10)) {
         const db = database.db;
         db.exec("BEGIN IMMEDIATE");
