@@ -101,6 +101,23 @@ const statements = [
         PRIMARY KEY (guild_id, user_id, date)
     )`,
 
+    `CREATE TABLE IF NOT EXISTS ai_user_daily_usage (
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, date)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ai_user_daily_limits (
+        user_id TEXT NOT NULL PRIMARY KEY,
+        daily_limit INTEGER NULL
+    )`,
+
+    `INSERT OR IGNORE INTO ai_user_daily_usage (user_id, date, count)
+     SELECT user_id, date, SUM(count) FROM ai_usage
+     WHERE date = date('now')
+     GROUP BY user_id, date`,
+
     `CREATE TABLE IF NOT EXISTS ai_guild_config (
         guild_id TEXT NOT NULL PRIMARY KEY,
         enabled INTEGER NOT NULL DEFAULT 1,

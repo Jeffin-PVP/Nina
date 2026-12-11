@@ -132,6 +132,7 @@ function setResultado(el,estado,texto){el.textContent=texto||"";if(estado&&texto
             if (alvo === "visao-geral") carregarVisaoGeral();
             if (alvo === "servidores") { carregarServidores(); carregarBanidos(); }
             if (alvo === "usuarios-banidos") carregarUsuariosBanidos();
+            if (alvo === "limites-ia") document.getElementById("limite-ia-id").focus();
             if (alvo === "planos") carregarPlanos();
             if (alvo === "status") carregarStatus();
             if (alvo === "comunicados") carregarHistoricoComunicados();
@@ -610,6 +611,94 @@ function setResultado(el,estado,texto){el.textContent=texto||"";if(estado&&texto
             btn.disabled = false;
         }
 
+    });
+
+    /*
+    =========================
+        LIMITES GLOBAIS DA IA
+    =========================
+    */
+
+    const formLimiteIA = document.getElementById("form-limite-ia");
+    const limiteIAId = document.getElementById("limite-ia-id");
+    const limiteIATipo = document.getElementById("limite-ia-tipo");
+    const limiteIAQuantidade = document.getElementById("limite-ia-quantidade");
+    const limiteIAResultado = document.getElementById("limite-ia-resultado");
+
+    function atualizarCampoLimiteIA() {
+        const ilimitado = limiteIATipo.value === "unlimited";
+        limiteIAQuantidade.disabled = ilimitado;
+        limiteIAQuantidade.required = !ilimitado;
+    }
+
+    async function consultarLimiteIA(userId) {
+        const data = await api(`/users/${encodeURIComponent(userId)}/ai-limit`);
+        const limite = !data.configured
+            ? "padrão por servidor"
+            : data.limit === null
+                ? "ilimitado"
+                : `${data.limit} mensagens/dia`;
+        setResultado(
+            limiteIAResultado,
+            "ok",
+            `Usuário ${data.userId}: uso hoje ${data.used}; limite pessoal ${limite}.`
+        );
+        return data;
+    }
+
+    limiteIATipo.addEventListener("change", atualizarCampoLimiteIA);
+    atualizarCampoLimiteIA();
+
+    document.getElementById("btn-consultar-limite-ia").addEventListener("click", async () => {
+        const userId = limiteIAId.value.trim();
+        if (!/^\d{17,20}$/.test(userId)) {
+            setResultado(limiteIAResultado, "erro", "Informe um ID de usuário Discord válido.");
+            return;
+        }
+
+        try {
+            await consultarLimiteIA(userId);
+        } catch (error) {
+            setResultado(limiteIAResultado, "erro", error.message);
+        }
+    });
+
+    formLimiteIA.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const userId = limiteIAId.value.trim();
+        if (!/^\d{17,20}$/.test(userId)) {
+            setResultado(limiteIAResultado, "erro", "Informe um ID de usuário Discord válido.");
+            return;
+        }
+
+        const limit = limiteIATipo.value === "unlimited" ? null : Number(limiteIAQuantidade.value);
+        if (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > 1000000)) {
+            setResultado(limiteIAResultado, "erro", "Informe um limite inteiro entre 0 e 1.000.000.");
+            return;
+        }
+
+        try {
+            await api("/users/ai-limit", { method: "POST", body: { userId, limit } });
+            await consultarLimiteIA(userId);
+        } catch (error) {
+            setResultado(limiteIAResultado, "erro", error.message);
+        }
+    });
+
+    document.getElementById("btn-remover-limite-ia").addEventListener("click", async () => {
+        const userId = limiteIAId.value.trim();
+        if (!/^\d{17,20}$/.test(userId)) {
+            setResultado(limiteIAResultado, "erro", "Informe um ID de usuário Discord válido.");
+            return;
+        }
+        if (!confirm(`Remover a configuração pessoal de limite de IA de ${userId}?`)) return;
+
+        try {
+            await api(`/users/${encodeURIComponent(userId)}/ai-limit`, { method: "DELETE" });
+            await consultarLimiteIA(userId);
+        } catch (error) {
+            setResultado(limiteIAResultado, "erro", error.message);
+        }
     });
 
     /*

@@ -5,6 +5,8 @@ const {
 } = require("discord.js");
 
 const AIManager = require("../../ai/AIManager");
+const AiRepository = require("../../database/repositories/AiRepository");
+const PlanManager = require("../../managers/PlanManager");
 
 const ui = require("../../utils/ui");
 
@@ -33,9 +35,37 @@ module.exports = {
                         .setRequired(true)
                         .setMaxLength(4000)
                 )
+        )
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName("uso")
+                .setDescription("Veja seu limite e uso diário da IA.")
         ),
 
     async execute(interaction) {
+
+        if (interaction.options.getSubcommand() === "uso") {
+            const userId = interaction.user.id;
+            const [userLimit, globalUsed] = await Promise.all([
+                AiRepository.getUserDailyLimit(userId),
+                AiRepository.getGlobalDailyUsage(userId)
+            ]);
+
+            let description;
+            if (userLimit.configured) {
+                description = `**Uso hoje (todos os servidores):** ${globalUsed}\n**Seu limite diário global:** ${userLimit.limit === null ? "Ilimitado" : userLimit.limit}\n\nO uso é reiniciado diariamente.`;
+            } else if (interaction.guild) {
+                const [guildLimit, guildUsed] = await Promise.all([
+                    PlanManager.limit(interaction.guild.id, "ai_user_daily"),
+                    AiRepository.getDailyUsage(interaction.guild.id, userId)
+                ]);
+                description = `**Uso hoje (todos os servidores):** ${globalUsed}\n**Uso neste servidor:** ${guildUsed}\n**Limite padrão neste servidor:** ${Number.isFinite(guildLimit) ? guildLimit : "Ilimitado"} mensagens por dia\n\nO limite padrão é definido pelo plano de cada servidor.`;
+            } else {
+                description = `**Uso hoje (todos os servidores):** ${globalUsed}\n**Limite pessoal global:** não configurado\n\nSem um limite pessoal, valem os limites definidos pelo plano de cada servidor.`;
+            }
+
+            return ui.respond(interaction, ui.info(description, "Seu uso da IA", interaction), { ephemeral: true });
+        }
 
         const question = interaction.options.getString("pergunta", true).trim();
 
