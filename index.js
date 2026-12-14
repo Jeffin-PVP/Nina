@@ -45,6 +45,8 @@ const TemporaryBanManager =
 
 const TempVoiceManager =
     require("./src/managers/TempVoiceManager");
+const TempChatManager =
+    require("./src/managers/TempChatManager");
 
 const VoiceRecordingManager =
     require("./src/managers/VoiceRecordingManager");
@@ -307,7 +309,11 @@ client.once(
             TempVoiceManager.cleanupGuild(guild).catch(error => {
                 console.error(`❌ Falha na limpeza do TempVoice em ${guild.id}:`, error);
             });
+            TempChatManager.cleanupGuild(guild).catch(error => {
+                console.error(`❌ Falha na limpeza do TempChat em ${guild.id}:`, error);
+            });
         }
+        TempChatManager.start(client);
 
         // Finaliza gravações que ficaram "em andamento" por causa de um reinício.
         VoiceRecordingManager.recoverInterrupted(client);

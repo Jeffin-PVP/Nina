@@ -59,16 +59,37 @@ Contexto atual (use para responder de forma consciente de onde você está, mas 
 
             // Quem usa a própria API paga o próprio consumo: os limites diários da API padrão não se aplicam.
             const usingOwnApi = (await AiProviderManager.resolve(guildId, "chat").catch(() => null))?.source === "custom";
+            const userLimit = await AiRepository.getUserDailyLimit(message.author.id);
             // Os limites diários vêm do plano do servidor (config/plans.js).
             let usage = { allowed: true };
-            if (!usingOwnApi) {
+            if (userLimit.configured) {
+                if (usingOwnApi) {
+                    usage = await AiRepository.consumeGlobalDailyUsage(message.author.id, userLimit.limit);
+                } else {
+                    const limitServer = await PlanManager.limit(message.guild.id, "ai_guild_daily");
+                    usage = await AiRepository.consumeUsageWithGlobalLimit(
+                        message.guild.id,
+                        message.author.id,
+                        userLimit.limit,
+                        limitServer
+                    );
+                }
+            } else if (!usingOwnApi) {
                 const [limitUser, limitServer] = await Promise.all([
                     PlanManager.limit(message.guild.id, "ai_user_daily"),
                     PlanManager.limit(message.guild.id, "ai_guild_daily")
                 ]);
                 usage = await AiRepository.consumeUsage(message.guild.id, message.author.id, limitUser, limitServer);
+                if (usage.allowed) {
+                    await AiRepository.consumeGlobalDailyUsage(message.author.id);
+                }
+            } else {
+                await AiRepository.consumeGlobalDailyUsage(message.author.id);
             }
             if (!usage.allowed) {
+                if (usage.reason === "user") {
+                    return `Você atingiu seu limite diário global de IA (${usage.current}/${usage.limitUser} mensagens em todos os servidores). Tente novamente amanhã.`;
+                }
                 const fmt = n => (Number.isFinite(n) ? n : "∞");
                 return `Limite de IA atingido para este servidor/usuário. Tente novamente amanhã ou faça upgrade do plano (\`/plano comparar\`). (${usage.current}/${fmt(usage.limitUser)} por usuário, ${usage.totalServer}/${fmt(usage.limitServer)} no servidor).`;
             }
@@ -252,6 +273,15 @@ IMPORTANTE:
             if (!guildConfig.enabled) {
                 return "A IA está desativada neste servidor. Um administrador pode ativá-la novamente.";
             }
+        }
+
+        const userLimit = await AiRepository.getUserDailyLimit(interaction.user.id);
+        const usage = await AiRepository.consumeGlobalDailyUsage(
+            interaction.user.id,
+            userLimit.configured ? userLimit.limit : null
+        );
+        if (!usage.allowed) {
+            return `Você atingiu seu limite diário global de IA (${usage.current}/${usage.limit} mensagens em todos os servidores). Tente novamente amanhã.`;
         }
 
         const response = await AiProviderManager.complete(askGuildId, "chat", {

@@ -28,6 +28,7 @@ const AutoroleRepository = require("../database/repositories/AutoroleRepository"
 const ServerStatsRepository = require("../database/repositories/ServerStatsRepository");
 const AntiNukeRepository = require("../database/repositories/AntiNukeRepository");
 const TempVoiceRepository = require("../database/repositories/TempVoiceRepository");
+const TempChatRepository = require("../database/repositories/TempChatRepository");
 const VoiceRecordingRepository = require("../database/repositories/VoiceRecordingRepository");
 const RecordingApi = require("../services/RecordingService");
 const SecurityRepository = require("../database/repositories/SecurityRepository");
@@ -64,6 +65,7 @@ const CATEGORY_OPTIONS = [
     { value: "stats", label: "Stats", description: "Contadores do servidor", emoji: E("stats") },
     { value: "antinuke", label: "Anti-Nuke", description: "Proteção contra ataques destrutivos", emoji: E("nuclear") },
     { value: "tempvoice", label: "TempVoice", description: "Salas de voz temporárias", emoji: E("voz") },
+    { value: "tempchat", label: "TempChat", description: "Chats de texto temporários", emoji: E("chat") },
     { value: "voicerec", label: "Gravação de calls", description: "Gravar e transcrever calls com IA", emoji: E("ui_mic") },
     { value: "lockdown", label: "Lockdown", description: "Bloqueio rápido de canais e categorias", emoji: E("lock") },
     { value: "verification", label: "Verificação", description: "Libera o servidor só após o membro confirmar", emoji: E("ui_check") },
@@ -170,7 +172,7 @@ const roleMention = id => id ? `<@&${id}>` : NOT_SET;
 
 async function buildHome(interaction) {
     const guildId = interaction.guild.id;
-    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, security, voicerec, verification, accountFilter, weeklyReport, backups] = await Promise.all([
+    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups] = await Promise.all([
         GuildRepository.getSettings(guildId),
         AutomodRepository.get(guildId),
         WelcomeRepository.get(guildId),
@@ -179,6 +181,7 @@ async function buildHome(interaction) {
         AntiNukeRepository.get(guildId),
         LockdownManager.getConfig(guildId),
         TempVoiceRepository.get(guildId),
+        TempChatRepository.get(guildId),
         SecurityRepository.get(guildId),
         VoiceRecordingRepository.get(guildId),
         ServerToolsRepository.getConfig(VerificationManager.TABLE, guildId),
@@ -207,6 +210,7 @@ async function buildHome(interaction) {
         [`${E("ui_wrench")} Utilidades`, [
             ["Stats", stats.enabled],
             ["TempVoice", tempvoice.enabled],
+            ["TempChat", tempchat.enabled],
             ["Gravação de calls", voicerec.enabled],
             ["Relatório semanal", weeklyReport.enabled],
             ["Backup", backups.length > 0]
@@ -785,6 +789,50 @@ async function buildVoiceRec(interaction) {
     return finish(container);
 }
 
+async function buildTempChat(interaction) {
+    const c = await TempChatRepository.get(interaction.guild.id);
+    const rooms = await TempChatRepository.getRooms(interaction.guild.id);
+    const category = c.category_id ? interaction.guild.channels.cache.get(c.category_id) : null;
+    const panel = c.panel_channel_id ? interaction.guild.channels.cache.get(c.panel_channel_id) : null;
+    const managerRole = c.manager_role_id ? interaction.guild.roles.cache.get(c.manager_role_id) : null;
+    const container = card(stateColor(c.enabled));
+
+    addHeader(container, E("chat"), "TempChat", "Chats de texto temporários criados por painel.");
+    addToggle(container, { id: "config_tempchat:enabled", title: "Sistema TempChat", description: `${rooms.length} chat(s) ativo(s) agora.`, enabled: !!c.enabled });
+    addSep(container);
+    addText(container, [
+        `**Painel de criação**\n${panel ? `<#${panel.id}>` : NOT_SET}`,
+        `**Categoria dos chats**\n${category ? `<#${category.id}>` : NOT_SET}`,
+        `**Nome padrão**\n\`${c.name_template}\``,
+        `**Limites**\n${c.max_rooms_per_user}/usuário · ${c.max_rooms_per_guild}/servidor · ${c.max_limit} pessoas/chat`
+    ].join("\n\n"));
+    addText(container, [
+        `**Duração**\n${c.min_duration}–${c.max_duration} min · padrão ${c.default_duration} min`,
+        `**Canal vazio**\n${c.empty_grace_minutes} min de graça`,
+        `**Cargo gerente**\n${managerRole ? `<@&${managerRole.id}>` : NOT_SET}`
+    ].join("\n\n"));
+
+    addRow(container, channelSelect("config_tempchat:category", "Escolher categoria dos chats", ChannelType.GuildCategory));
+    addRow(container, channelSelect("config_tempchat:panel", "Escolher canal painel", ChannelType.GuildText));
+    addRow(
+        container,
+        actionButton("config_tempchat:setup", "Criar estrutura", E("ui_wrench"), ButtonStyle.Primary),
+        actionButton("config_tempchat:name", "Nome", E("ui_title")),
+        actionButton("config_tempchat:limits", "Limites", E("ui_users")),
+        actionButton("config_tempchat:duration", "Duração", E("ui_date"))
+    );
+    addRow(
+        container,
+        actionButton("config_tempchat:blocked", "Proibidos", E("ui_block")),
+        actionButton("config_tempchat:role", "Cargo gerente", E("shield")),
+        actionButton("config_tempchat:permissions", "Permissões dono", E("lock")),
+        actionButton("config_tempchat:permissions2", "Mais permissões", E("ui_wrench")),
+        actionButton("config_tempchat:clear", "Limpar chats", E("ui_trashcan"), ButtonStyle.Danger)
+    );
+    addNav(container);
+    return finish(container);
+}
+
 async function buildTempVoice(interaction) {
     const c = await TempVoiceRepository.get(interaction.guild.id);
     const rooms = await TempVoiceRepository.getRooms(interaction.guild.id);
@@ -1136,6 +1184,7 @@ async function build(interaction, category) {
         case "stats": return buildStats(interaction);
         case "antinuke": return buildAntiNuke(interaction);
         case "voicerec": return buildVoiceRec(interaction);
+        case "tempchat": return buildTempChat(interaction);
         case "tempvoice": return buildTempVoice(interaction);
         case "tempvoice_permissions": return buildTempVoicePermissions(interaction);
         case "verification": return buildVerification(interaction);

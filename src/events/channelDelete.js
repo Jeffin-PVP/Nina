@@ -7,6 +7,7 @@ const AntiNukeManager = require("../managers/AntiNukeManager");
 
 const ServerStatsManager = require("../managers/ServerStatsManager");
 const TempVoiceRepository = require("../database/repositories/TempVoiceRepository");
+const TempChatRepository = require("../database/repositories/TempChatRepository");
 
 module.exports = {
 
@@ -20,6 +21,10 @@ module.exports = {
         if (room) {
             await TempVoiceRepository.removeRoom(channel.id).catch(() => {});
         }
+        const tempChatRoom = await TempChatRepository.getRoom(channel.id);
+        if (tempChatRoom) {
+            await TempChatRepository.removeRoom(channel.id).catch(() => {});
+        }
 
         const config = await TempVoiceRepository.get(channel.guild.id);
         if (config.trigger_channel_id === channel.id) {
@@ -27,6 +32,14 @@ module.exports = {
                 enabled: 0,
                 trigger_channel_id: null,
                 category_id: null
+            }).catch(() => {});
+        }
+
+        const tempChatConfig = await TempChatRepository.get(channel.guild.id);
+        if (tempChatConfig.panel_channel_id === channel.id) {
+            await TempChatRepository.set(channel.guild.id, {
+                enabled: 0,
+                panel_channel_id: null
             }).catch(() => {});
         }
 

@@ -101,6 +101,23 @@ const statements = [
         PRIMARY KEY (guild_id, user_id, date)
     )`,
 
+    `CREATE TABLE IF NOT EXISTS ai_user_daily_usage (
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, date)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ai_user_daily_limits (
+        user_id TEXT NOT NULL PRIMARY KEY,
+        daily_limit INTEGER NULL
+    )`,
+
+    `INSERT OR IGNORE INTO ai_user_daily_usage (user_id, date, count)
+     SELECT user_id, date, SUM(count) FROM ai_usage
+     WHERE date = date('now')
+     GROUP BY user_id, date`,
+
     `CREATE TABLE IF NOT EXISTS ai_guild_config (
         guild_id TEXT NOT NULL PRIMARY KEY,
         enabled INTEGER NOT NULL DEFAULT 1,
@@ -558,6 +575,47 @@ const statements = [
         user_id TEXT NOT NULL,
         PRIMARY KEY (channel_id, user_id)
     )`,
+    `CREATE TABLE IF NOT EXISTS temp_chat_settings (
+        guild_id TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        category_id TEXT NULL,
+        panel_channel_id TEXT NULL,
+        name_template TEXT NOT NULL DEFAULT '💬 {user}',
+        default_limit INTEGER NOT NULL DEFAULT 0,
+        max_limit INTEGER NOT NULL DEFAULT 50,
+        max_rooms_per_user INTEGER NOT NULL DEFAULT 1,
+        max_rooms_per_guild INTEGER NOT NULL DEFAULT 50,
+        min_duration INTEGER NOT NULL DEFAULT 5,
+        max_duration INTEGER NOT NULL DEFAULT 1440,
+        default_duration INTEGER NOT NULL DEFAULT 60,
+        empty_grace_minutes INTEGER NOT NULL DEFAULT 5,
+        admin_manage INTEGER NOT NULL DEFAULT 1,
+        manager_role_id TEXT NULL,
+        prohibited_user_ids TEXT NOT NULL DEFAULT '[]',
+        prohibited_role_ids TEXT NOT NULL DEFAULT '[]',
+        owner_rename INTEGER NOT NULL DEFAULT 1,
+        owner_lock INTEGER NOT NULL DEFAULT 1,
+        owner_limit INTEGER NOT NULL DEFAULT 1,
+        owner_invite INTEGER NOT NULL DEFAULT 1,
+        owner_transfer INTEGER NOT NULL DEFAULT 1,
+        owner_delete INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (guild_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS temp_chat_rooms (
+        guild_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        locked INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (channel_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS temp_chat_bans (
+        guild_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        PRIMARY KEY (channel_id, user_id)
+    )`,
 
     // Gravação de calls: aqui ficam SOMENTE configurações e metadados.
     // O áudio nunca é gravado em disco nem no banco da Nina (vai direto para a API de IA).
@@ -735,6 +793,8 @@ const indexes = [
     `CREATE INDEX IF NOT EXISTS idx_global_bans_banned_at ON global_bans (banned_at)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_voice_rooms_guild ON temp_voice_rooms (guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_voice_bans_guild ON temp_voice_bans (guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_temp_chat_rooms_guild ON temp_chat_rooms (guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_temp_chat_bans_guild ON temp_chat_bans (guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_voice_recordings_guild ON voice_recordings (guild_id, started_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_voice_transcript_segments_recording ON voice_transcript_segments (recording_id, start_ms)`,
     `CREATE INDEX IF NOT EXISTS idx_security_topic_rules_guild_channel ON security_topic_rules (guild_id, channel_id, enabled)`,

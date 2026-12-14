@@ -120,6 +120,126 @@ class AiRepository {
         return row?.count || 0;
     }
 
+    static async getUserDailyLimit(userId) {
+        const row = await database.get(
+            `SELECT daily_limit FROM ai_user_daily_limits WHERE user_id = ?`,
+            [userId]
+        );
+        return row ? { configured: true, limit: row.daily_limit === null ? null : Number(row.daily_limit) } : { configured: false, limit: null };
+    }
+
+    static async setUserDailyLimit(userId, limit) {
+        await database.run(
+            `INSERT INTO ai_user_daily_limits (user_id, daily_limit) VALUES (?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET daily_limit = excluded.daily_limit`,
+            [userId, limit]
+        );
+    }
+
+    static async removeUserDailyLimit(userId) {
+        await database.run(`DELETE FROM ai_user_daily_limits WHERE user_id = ?`, [userId]);
+    }
+
+    static async getGlobalDailyUsage(userId, date = new Date().toISOString().slice(0, 10)) {
+        const row = await database.get(
+            `SELECT count FROM ai_user_daily_usage WHERE user_id = ? AND date = ?`,
+            [userId, date]
+        );
+        return Number(row?.count || 0);
+    }
+
+    static async listGlobalDailyUsers({ date = new Date().toISOString().slice(0, 10), limit = 100, offset = 0 } = {}) {
+        return database.all(
+            `SELECT users.user_id,
+                    CASE WHEN limits.user_id IS NULL THEN 0 ELSE 1 END AS configured,
+                    limits.daily_limit,
+                    COALESCE(usage.count, 0) AS used
+             FROM (
+                 SELECT user_id FROM ai_user_daily_limits
+                 UNION
+                 SELECT user_id FROM ai_user_daily_usage WHERE date = ?
+             ) AS users
+             LEFT JOIN ai_user_daily_limits AS limits ON limits.user_id = users.user_id
+             LEFT JOIN ai_user_daily_usage AS usage ON usage.user_id = users.user_id AND usage.date = ?
+             ORDER BY configured DESC, used DESC, users.user_id ASC
+             LIMIT ? OFFSET ?`,
+            [date, date, Math.min(Math.max(Number(limit) || 100, 1), 101), Math.max(Number(offset) || 0, 0)]
+        );
+    }
+
+    static async consumeGlobalDailyUsage(userId, limit = null, date = new Date().toISOString().slice(0, 10)) {
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const row = db.prepare(
+                `SELECT count FROM ai_user_daily_usage WHERE user_id = ? AND date = ?`
+            ).get(userId, date);
+            const current = Number(row?.count || 0);
+
+            if (limit !== null && current >= limit) {
+                db.exec("COMMIT");
+                return { allowed: false, reason: "user", current, limit, limitUser: limit };
+            }
+
+            db.prepare(
+                `INSERT INTO ai_user_daily_usage (user_id, date, count) VALUES (?, ?, 1)
+                 ON CONFLICT(user_id, date) DO UPDATE SET count = count + 1`
+            ).run(userId, date);
+            db.exec("COMMIT");
+            return { allowed: true, current: current + 1, limit, limitUser: limit };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async consumeUsageWithGlobalLimit(guildId, userId, limitUser, limitServer, date = new Date().toISOString().slice(0, 10)) {
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const globalRow = db.prepare(
+                `SELECT count FROM ai_user_daily_usage WHERE user_id = ? AND date = ?`
+            ).get(userId, date);
+            const currentGlobal = Number(globalRow?.count || 0);
+            const current = Number(db.prepare(
+                `SELECT count FROM ai_usage WHERE guild_id = ? AND user_id = ? AND date = ?`
+            ).get(guildId, userId, date)?.count || 0);
+            const totalServer = Number(db.prepare(
+                `SELECT SUM(count) AS total FROM ai_usage WHERE guild_id = ? AND date = ?`
+            ).get(guildId, date)?.total || 0);
+
+            if (limitUser !== null && currentGlobal >= limitUser) {
+                db.exec("COMMIT");
+                return { allowed: false, reason: "user", current: currentGlobal, totalServer, limitUser, limitServer };
+            }
+
+            if (totalServer >= limitServer) {
+                db.exec("COMMIT");
+                return { allowed: false, reason: "server", current: currentGlobal, totalServer, limitUser, limitServer };
+            }
+
+            db.prepare(
+                `INSERT INTO ai_usage (guild_id, user_id, date, count) VALUES (?, ?, ?, 1)
+                 ON CONFLICT(guild_id, user_id, date) DO UPDATE SET count = count + 1`
+            ).run(guildId, userId, date);
+            db.prepare(
+                `INSERT INTO ai_user_daily_usage (user_id, date, count) VALUES (?, ?, 1)
+                 ON CONFLICT(user_id, date) DO UPDATE SET count = count + 1`
+            ).run(userId, date);
+            db.exec("COMMIT");
+            return {
+                allowed: true,
+                current: currentGlobal + 1,
+                totalServer: totalServer + 1,
+                limitUser,
+                limitServer
+            };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
     static async consumeUsage(guildId, userId, maxUser = 15, maxServer = 200, date = new Date().toISOString().slice(0, 10)) {
         const current = await this.getDailyUsage(guildId, userId, date);
         const guildCount = await database.get(

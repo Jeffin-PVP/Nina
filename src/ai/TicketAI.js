@@ -129,6 +129,16 @@ async function handleMessage(message) {
             return true;
         }
 
+        const userLimit = await AiRepository.getUserDailyLimit(message.author.id);
+        const usage = await AiRepository.consumeGlobalDailyUsage(
+            message.author.id,
+            userLimit.configured ? userLimit.limit : null
+        );
+        if (!usage.allowed) {
+            await escalate(message, config, `Você atingiu seu limite diário global de IA (${usage.current}/${usage.limitUser}). Tente novamente amanhã.`);
+            return true;
+        }
+
         await message.channel.sendTyping().catch(() => null);
 
         const faq = await AiRepository.listFaq(message.guild.id);

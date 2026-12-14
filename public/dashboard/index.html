@@ -59,6 +59,7 @@
                 <button class="nav-item ativo" data-secao="visao-geral">Visão geral</button>
                 <button class="nav-item" data-secao="servidores">Servidores</button>
                 <button class="nav-item" data-secao="usuarios-banidos">Usuários banidos</button>
+                <button class="nav-item" data-secao="limites-ia">Limites de IA</button>
                 <button class="nav-item" data-secao="planos">Planos</button>
                 <button class="nav-item" data-secao="status">Status do bot</button>
                 <button class="nav-item" data-secao="comunicados">Comunicados</button>
@@ -151,6 +152,44 @@
 
                     <h3 class="subtitulo">Lista de banidos</h3>
                     <div id="lista-usuarios-banidos" class="lista-servidores"></div>
+
+                </section>
+
+                <!-- ===================== LIMITES GLOBAIS DA IA ===================== -->
+                <section id="secao-limites-ia" class="secao oculto">
+
+                    <h2>Limites globais da IA</h2>
+                    <p class="secao-sub">Configure o limite diário de uma pessoa em todos os servidores. “Ilimitado” remove apenas o limite pessoal; a cota geral do servidor ainda pode se aplicar.</p>
+
+                    <form id="form-limite-ia" class="form-vertical">
+                        <label for="limite-ia-id">ID do usuário</label>
+                        <input type="text" id="limite-ia-id" placeholder="Ex: 123456789012345678" inputmode="numeric" required />
+
+                        <label for="limite-ia-tipo">Limite diário pessoal</label>
+                        <select id="limite-ia-tipo">
+                            <option value="custom">Definir quantidade</option>
+                            <option value="unlimited">Ilimitado</option>
+                        </select>
+
+                        <label for="limite-ia-quantidade">Mensagens por dia</label>
+                        <input type="number" id="limite-ia-quantidade" min="0" max="1000000" value="15" required />
+
+                        <div class="acoes-linha">
+                            <button type="submit" class="btn-primario">Salvar limite</button>
+                            <button type="button" id="btn-consultar-limite-ia" class="btn-secundario">Consultar uso</button>
+                            <button type="button" id="btn-remover-limite-ia" class="btn-perigo">Remover configuração</button>
+                        </div>
+                    </form>
+
+                    <div id="limite-ia-resultado" class="resultado-broadcast"></div>
+                    <p class="secao-sub">Remover a configuração restaura os limites normais dos planos. O uso contabilizado é compartilhado entre servidores e reinicia diariamente.</p>
+
+                    <h3 class="subtitulo">Usuários e uso da IA</h3>
+                    <p class="secao-sub">Usuários que usaram a IA hoje ou têm um limite personalizado. O limite padrão pode variar conforme o servidor.</p>
+                    <div id="lista-usuarios-limite-ia" class="lista-servidores">
+                        <p class="carregando">Carregando...</p>
+                    </div>
+                    <button type="button" id="btn-mais-usuarios-limite-ia" class="btn-secundario oculto">Carregar mais</button>
 
                 </section>
 

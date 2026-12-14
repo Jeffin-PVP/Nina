@@ -12,6 +12,9 @@ const { encontrarCanalDeAnuncio } = require("../utils/findAnnounceChannel");
 const PlanManager = require("../managers/PlanManager");
 const PlanRepository = require("../database/repositories/PlanRepository");
 const Plans = require("../config/plans");
+const AiRepository = require("../database/repositories/AiRepository");
+
+const SNOWFLAKE_ID = /^\d{17,20}$/;
 
 module.exports = (client) => {
 
@@ -26,6 +29,84 @@ module.exports = (client) => {
 
     // Tudo abaixo daqui exige token válido
     router.use(requireAuth);
+
+    /*
+    =========================
+        LIMITES GLOBAIS DA IA
+    =========================
+    */
+
+    router.get("/users/ai-limits", async (req, res) => {
+        const offset = Number.parseInt(req.query.offset, 10);
+        if (req.query.offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+            return res.status(400).json({ error: "O deslocamento da lista é inválido." });
+        }
+
+        try {
+            const rows = await AiRepository.listGlobalDailyUsers({ limit: 101, offset: offset || 0 });
+            const users = rows.slice(0, 100).map(row => {
+                const user = client.users.cache.get(row.user_id);
+                return {
+                    userId: row.user_id,
+                    username: user?.globalName || user?.username || null,
+                    configured: Boolean(row.configured),
+                    limit: row.daily_limit === null ? null : Number(row.daily_limit),
+                    used: Number(row.used)
+                };
+            });
+            res.json({ users, offset: offset || 0, hasMore: rows.length > 100 });
+        } catch (error) {
+            console.error("[Dashboard/Limites de IA]", error);
+            res.status(500).json({ error: "Não foi possível carregar a lista de uso da IA." });
+        }
+    });
+
+    router.get("/users/:id/ai-limit", async (req, res) => {
+        const userId = String(req.params.id || "").trim();
+        if (!SNOWFLAKE_ID.test(userId)) return res.status(400).json({ error: "ID de usuário do Discord inválido." });
+
+        try {
+            const [override, used] = await Promise.all([
+                AiRepository.getUserDailyLimit(userId),
+                AiRepository.getGlobalDailyUsage(userId)
+            ]);
+            res.json({ userId, configured: override.configured, limit: override.limit, used });
+        } catch (error) {
+            console.error("[Dashboard/Limites de IA]", error);
+            res.status(500).json({ error: "Não foi possível consultar o limite de IA." });
+        }
+    });
+
+    router.post("/users/ai-limit", async (req, res) => {
+        const userId = String(req.body?.userId || "").trim();
+        const rawLimit = req.body?.limit;
+        if (!SNOWFLAKE_ID.test(userId)) return res.status(400).json({ error: "ID de usuário do Discord inválido." });
+        const limit = rawLimit === null ? null : Number(rawLimit);
+        if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0 || limit > 1000000)) {
+            return res.status(400).json({ error: "O limite precisa ser um número inteiro entre 0 e 1.000.000 ou ilimitado." });
+        }
+
+        try {
+            await AiRepository.setUserDailyLimit(userId, limit);
+            res.json({ ok: true, userId, limit });
+        } catch (error) {
+            console.error("[Dashboard/Limites de IA]", error);
+            res.status(500).json({ error: "Não foi possível salvar o limite de IA." });
+        }
+    });
+
+    router.delete("/users/:id/ai-limit", async (req, res) => {
+        const userId = String(req.params.id || "").trim();
+        if (!SNOWFLAKE_ID.test(userId)) return res.status(400).json({ error: "ID de usuário do Discord inválido." });
+
+        try {
+            await AiRepository.removeUserDailyLimit(userId);
+            res.json({ ok: true, userId });
+        } catch (error) {
+            console.error("[Dashboard/Limites de IA]", error);
+            res.status(500).json({ error: "Não foi possível remover o limite personalizado." });
+        }
+    });
 
     /*
     =========================
@@ -369,8 +450,6 @@ module.exports = (client) => {
     */
 
     const planActor = "dashboard";
-    const SNOWFLAKE_ID = /^\d{17,20}$/;
-
     const planError = (res, error) => {
         if (error instanceof PlanManager.PlanError) return res.status(400).json({ error: error.message });
         console.error("[Dashboard/Planos]", error);

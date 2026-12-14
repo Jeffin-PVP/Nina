@@ -493,6 +493,8 @@ input, textarea {
 }
 
 .form-vertical input[type="text"],
+.form-vertical input[type="number"],
+.form-vertical select,
 .form-vertical textarea {
     background: var(--panel-2);
     border: 1px solid var(--border);
@@ -500,8 +502,9 @@ input, textarea {
     padding: 10px 12px;
     color: var(--texto);
     font-size: 14px;
-    resize: vertical;
 }
+
+.form-vertical textarea { resize: vertical; }
 
 .form-vertical input[type="color"] {
     width: 60px;
