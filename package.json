@@ -7,7 +7,8 @@
     "test": "node --test",
     "start": "node --max-old-space-size=384 --max-semi-space-size=2 index.js",
     "emojis": "node scripts/uploadEmojis.js",
-    "emojis:build": "python3 scripts/generateEmojis.py"
+    "emojis:build": "python3 scripts/generateEmojis.py",
+    "deploy": "node deployCommands.js"
   },
   "keywords": [],
   "author": "",

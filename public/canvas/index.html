@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#111827">
+    <title>Editor Canvas — Nina</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="app">
+        <header class="topbar">
+            <a class="brand" href="#" aria-label="Nina">N</a>
+            <div>
+                <p class="eyebrow">FERRAMENTA DA NINA</p>
+                <h1>Editor Canvas</h1>
+            </div>
+            <button id="publishButton" class="publish-button" type="button">Publicar imagem</button>
+        </header>
+
+        <section class="workspace" aria-label="Editor de imagem">
+            <aside class="tools">
+                <section class="tool-section">
+                    <h2>Ferramentas</h2>
+                    <div class="tool-buttons" role="group" aria-label="Ferramenta de edição">
+                        <button class="tool-button active" type="button" data-tool="draw" aria-pressed="true">Desenhar</button>
+                        <button class="tool-button" type="button" data-tool="text" aria-pressed="false">Texto</button>
+                    </div>
+                </section>
+
+                <section class="tool-section">
+                    <label for="colorInput">Cor</label>
+                    <input id="colorInput" type="color" value="#202938">
+                    <label for="brushSize">Tamanho do pincel <output id="brushValue">8 px</output></label>
+                    <input id="brushSize" type="range" min="1" max="60" value="8">
+                </section>
+
+                <section class="tool-section">
+                    <label for="textInput">Texto</label>
+                    <textarea id="textInput" maxlength="8000" rows="3" placeholder="Digite e clique no canvas para inserir"></textarea>
+                    <label for="fontSize">Tamanho do texto</label>
+                    <input id="fontSize" type="number" min="8" max="180" value="42">
+                </section>
+
+                <section class="tool-section actions">
+                    <h2>Imagem</h2>
+                    <button id="importButton" class="secondary-button" type="button">Importar imagem</button>
+                    <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                    <button id="importJsButton" class="secondary-button" type="button">Importar arquivo .js</button>
+                    <input id="jsFileInput" type="file" accept=".js,text/javascript,application/javascript" hidden>
+                    <button id="pasteButton" class="secondary-button" type="button">Colar imagem</button>
+                    <button id="undoButton" class="secondary-button" type="button" disabled>Desfazer</button>
+                    <button id="clearButton" class="secondary-button danger" type="button">Limpar canvas</button>
+                </section>
+
+                <section class="tool-section dimensions">
+                    <h2>Tamanho</h2>
+                    <label for="widthInput">Largura (px)</label>
+                    <input id="widthInput" type="number" min="1" max="4096" value="1200">
+                    <label for="heightInput">Altura (px)</label>
+                    <input id="heightInput" type="number" min="1" max="4096" value="675">
+                    <button id="resizeButton" class="secondary-button" type="button">Aplicar tamanho</button>
+                </section>
+            </aside>
+
+            <div class="canvas-area">
+                <div class="canvas-wrap">
+                    <canvas id="canvas" width="1200" height="675" aria-label="Área de desenho"></canvas>
+                </div>
+                <p class="hint">Use o mouse ou toque para desenhar. Você também pode colar uma imagem copiada.</p>
+            </div>
+        </section>
+
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+    </main>
+    <dialog id="jsImportDialog" class="import-dialog">
+        <form method="dialog" id="jsImportForm">
+            <h2>Importar JavaScript</h2>
+            <p id="jsFileName" class="dialog-description"></p>
+            <label class="mode-option">
+                <input type="radio" name="jsImportMode" value="render" checked>
+                <span><strong>Executar desenho</strong><small>Roda isolado e sem acesso à rede. Use <code>canvas</code> e <code>ctx</code> para desenhar, por exemplo: <code>ctx.fillRect(0, 0, canvas.width, canvas.height)</code>.</small></span>
+            </label>
+            <label class="mode-option">
+                <input type="radio" name="jsImportMode" value="text">
+                <span><strong>Colocar código como texto</strong><small>Insere o conteúdo no canvas sem executar (até 8.000 caracteres).</small></span>
+            </label>
+            <div class="dialog-actions">
+                <button id="cancelJsImport" class="secondary-button" type="button">Cancelar</button>
+                <button class="publish-button" type="submit">Importar</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="editor.js" defer></script>
+</body>
+</html>

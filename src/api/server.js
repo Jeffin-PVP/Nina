@@ -16,6 +16,7 @@ const {
 const routes = require("./routes");
 const dashboardRoutes = require("./dashboardRoutes");
 const panelRoutes = require("./panelRoutes");
+const canvasRoutes = require("./canvasRoutes");
 
 // Compara o segredo do webhook em tempo constante (não vaza o tamanho/conteúdo por timing).
 function segredoConfere(recebido, esperado) {
@@ -211,6 +212,7 @@ class ApiServer {
         // Montar a função direto no Express faria toda requisição ficar pendurada.
         this.app.use("/api/dashboard", dashboardRoutes(this.client));
         this.app.use("/api/panel", panelRoutes(this.client));
+        this.app.use("/api/canvas", canvasRoutes(this.client));
         this.app.use("/api", routes(this.client));
 
         // Os arquivos do site ficam na pasta public, na raiz do projeto.
@@ -224,6 +226,11 @@ class ApiServer {
         this.app.use(
             "/panel",
             express.static(path.join(publicDir, "panel"), { index: "index.html" })
+        );
+
+        this.app.use(
+            "/canvas",
+            express.static(path.join(publicDir, "canvas"), { index: "index.html" })
         );
 
         // Site institucional da Nina (páginas públicas, termos e privacidade).

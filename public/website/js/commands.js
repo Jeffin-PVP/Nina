@@ -187,6 +187,13 @@ const commands = [
     },
 
     {
+        name: "/canvas",
+        category: "Utilidade",
+        icon: "🎨",
+        description: "Desenha, adiciona texto ou importa imagens para publicar no servidor."
+    },
+
+    {
         name: "/embed",
         category: "Utilidade",
         icon: "🧩",
