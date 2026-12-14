@@ -187,6 +187,13 @@ const commands = [
     },
 
     {
+        name: "/imagem",
+        category: "Utilidade",
+        icon: "🖼️",
+        description: "Envia uma imagem escolhida por você para um canal."
+    },
+
+    {
         name: "/canvas",
         category: "Utilidade",
         icon: "🎨",
