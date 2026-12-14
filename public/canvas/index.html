@@ -39,7 +39,7 @@
 
                 <section class="tool-section">
                     <label for="textInput">Texto</label>
-                    <textarea id="textInput" maxlength="8000" rows="3" placeholder="Digite e clique no canvas para inserir"></textarea>
+                    <textarea id="textInput" maxlength="65536" rows="3" placeholder="Digite e clique no canvas para inserir"></textarea>
                     <label for="fontSize">Tamanho do texto</label>
                     <input id="fontSize" type="number" min="8" max="180" value="42">
                 </section>
@@ -69,7 +69,7 @@
                 <div class="canvas-wrap">
                     <canvas id="canvas" width="1200" height="675" aria-label="Área de desenho"></canvas>
                 </div>
-                <p class="hint">Use o mouse ou toque para desenhar. Você também pode colar uma imagem copiada.</p>
+                <p class="hint">Desenhe ou cole uma imagem. Arquivos de até 25 MB/32 MP são ajustados à resolução do canvas (máximo de 4 MP); aumente o canvas antes de importar para manter mais detalhes.</p>
             </div>
         </section>
 
@@ -85,7 +85,7 @@
             </label>
             <label class="mode-option">
                 <input type="radio" name="jsImportMode" value="text">
-                <span><strong>Colocar código como texto</strong><small>Insere o conteúdo no canvas sem executar (até 8.000 caracteres).</small></span>
+                <span><strong>Colocar código como texto</strong><small>Insere o conteúdo no canvas sem executar (até 64 KB; o canvas pode aumentar para caber).</small></span>
             </label>
             <div class="dialog-actions">
                 <button id="cancelJsImport" class="secondary-button" type="button">Cancelar</button>

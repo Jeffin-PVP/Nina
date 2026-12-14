@@ -15,9 +15,12 @@
     const fontSize = document.getElementById("fontSize");
     const undoButton = document.getElementById("undoButton");
     const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+    const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
+    const MAX_SOURCE_IMAGE_PIXELS = 32 * 1024 * 1024;
     const MAX_IMAGE_PIXELS = 4 * 1024 * 1024;
     const MAX_JS_BYTES = 64 * 1024;
-    const MAX_TEXT_CHARS = 8000;
+    const MAX_TEXT_CHARS = 64 * 1024;
+    const MAX_IMAGE_DIMENSION = 4096;
     const MAX_HISTORY = 3;
     const history = [];
     let activeTool = "draw";
@@ -31,7 +34,11 @@
     }
 
     function saveHistory() {
-        history.push(canvas.toDataURL("image/png"));
+        history.push({
+            image: canvas.toDataURL("image/png"),
+            width: canvas.width,
+            height: canvas.height
+        });
         if (history.length > MAX_HISTORY) history.shift();
         undoButton.disabled = history.length === 0;
     }
@@ -57,8 +64,8 @@
             return;
         }
 
-        if (file.size > MAX_IMAGE_BYTES) {
-            setStatus("A imagem importada precisa ter no máximo 8 MB.", "error");
+        if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+            setStatus("A imagem importada precisa ter no máximo 25 MB.", "error");
             return;
         }
 
@@ -67,8 +74,8 @@
 
         image.onload = () => {
             URL.revokeObjectURL(objectUrl);
-            if (image.width * image.height > MAX_IMAGE_PIXELS) {
-                setStatus("A imagem importada é grande demais (limite de 4 megapixels).", "error");
+            if (image.width * image.height > MAX_SOURCE_IMAGE_PIXELS) {
+                setStatus("A imagem importada pode ter até 32 megapixels. Ela será ajustada ao tamanho atual do canvas.", "error");
                 return;
             }
 
@@ -108,8 +115,8 @@
             !Number.isInteger(height) ||
             width < 1 ||
             height < 1 ||
-            width > 4096 ||
-            height > 4096 ||
+            width > MAX_IMAGE_DIMENSION ||
+            height > MAX_IMAGE_DIMENSION ||
             width * height > MAX_IMAGE_PIXELS
         ) {
             setStatus("Use dimensões de até 4096 px e no máximo 4 megapixels.", "error");
@@ -156,21 +163,46 @@
         let lines;
         let lineHeight;
         let maxLines;
+        let historySaved = false;
 
-        do {
+        while (true) {
             lineHeight = renderSize * 1.2;
             lines = wrapText(text, maxWidth, renderSize);
             maxLines = Math.floor((canvas.height - y - 20) / lineHeight);
-            if (lines.length <= maxLines) break;
+            if (lines.length <= maxLines || !autoFit || renderSize <= 8) break;
             renderSize--;
-        } while (autoFit && renderSize >= 8);
+        }
+
+        if (lines.length > maxLines && autoFit) {
+            const requiredHeight = y + Math.ceil(lines.length * lineHeight) + 20;
+
+            if (
+                requiredHeight <= MAX_IMAGE_DIMENSION &&
+                canvas.width * requiredHeight <= MAX_IMAGE_PIXELS
+            ) {
+                if (save) {
+                    saveHistory();
+                    historySaved = true;
+                }
+
+                const previousCanvas = document.createElement("canvas");
+                previousCanvas.width = canvas.width;
+                previousCanvas.height = canvas.height;
+                previousCanvas.getContext("2d").drawImage(canvas, 0, 0);
+
+                canvas.height = requiredHeight;
+                context.drawImage(previousCanvas, 0, 0);
+                document.getElementById("heightInput").value = String(requiredHeight);
+                maxLines = Math.floor((canvas.height - y - 20) / lineHeight);
+            }
+        }
 
         if (lines.length > maxLines || renderSize < 8) {
             setStatus("O texto é grande demais para caber no canvas com esse tamanho de fonte.", "error");
             return false;
         }
 
-        if (save) saveHistory();
+        if (save && !historySaved) saveHistory();
         context.fillStyle = colorInput.value;
         context.font = `600 ${renderSize}px system-ui, sans-serif`;
         context.textBaseline = "top";
@@ -291,7 +323,7 @@ window.addEventListener("message", async event => {
             }
 
             const size = Math.min(180, Math.max(8, Number(fontSize.value) || 42));
-            if (insertText(text, point.x, point.y, size)) {
+            if (insertText(text, point.x, point.y, size, { autoFit: true })) {
                 setStatus("Texto adicionado.");
             }
             return;
@@ -374,7 +406,7 @@ window.addEventListener("message", async event => {
 
         if (mode === "text") {
             if (source.length > MAX_TEXT_CHARS) {
-                setStatus("Para inserir como texto, o arquivo pode ter no máximo 8.000 caracteres.", "error");
+                setStatus("Para inserir como texto, o arquivo pode ter no máximo 64 KB de caracteres.", "error");
                 return;
             }
 
@@ -430,11 +462,15 @@ window.addEventListener("message", async event => {
 
         const image = new Image();
         image.onload = () => {
-            context.clearRect(0, 0, canvas.width, canvas.height);
+            canvas.width = previous.width;
+            canvas.height = previous.height;
+            document.getElementById("widthInput").value = String(previous.width);
+            document.getElementById("heightInput").value = String(previous.height);
+            fillWhite();
             context.drawImage(image, 0, 0);
             undoButton.disabled = history.length === 0;
         };
-        image.src = previous;
+        image.src = previous.image;
     });
 
     document.getElementById("clearButton").addEventListener("click", () => {
