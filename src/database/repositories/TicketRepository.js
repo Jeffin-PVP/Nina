@@ -140,7 +140,8 @@ class TicketRepository {
         number,
         threadId,
         parentChannelId,
-        userId
+        userId,
+        reason = null
     }) {
 
         await database.run(
@@ -151,12 +152,13 @@ class TicketRepository {
                 number,
                 thread_id,
                 parent_channel_id,
-                user_id
+                user_id,
+                reason
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             `,
 
-            [guildId, number, threadId, parentChannelId, userId]
+            [guildId, number, threadId, parentChannelId, userId, reason]
 
         );
 

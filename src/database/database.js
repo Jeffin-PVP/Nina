@@ -860,6 +860,9 @@ function migrateTicketSchema() {
     if (!ticketColumns.has("rating")) {
         db.exec("ALTER TABLE tickets ADD COLUMN rating INTEGER NULL");
     }
+    if (!ticketColumns.has("reason")) {
+        db.exec("ALTER TABLE tickets ADD COLUMN reason TEXT NULL");
+    }
     if (!ticketColumns.has("ai_active")) {
         db.exec("ALTER TABLE tickets ADD COLUMN ai_active INTEGER NOT NULL DEFAULT 1");
     }

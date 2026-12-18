@@ -70,13 +70,17 @@ module.exports = {
     closeTicket,
 
     async execute(interaction) {
-        if (!interaction.isButton()) return;
+        if (!interaction.isButton() && !interaction.isStringSelectMenu()) return;
         if (!interaction.customId.startsWith("ticket_")) return;
 
         const { customId, guild } = interaction;
 
         /* ABRIR TICKET */
-        if (customId === "ticket_open") {
+        if (customId === "ticket_open" || customId === "ticket_open_select") {
+            const reason = customId === "ticket_open_select" ? interaction.values[0] : "Suporte geral";
+            if (typeof reason !== "string" || !reason.trim() || reason.length > 100) {
+                return ui.caution(interaction, "A opção selecionada é inválida. Peça à equipe para publicar o painel novamente.", "Opção inválida");
+            }
             const config = await TicketRepository.getConfig(guild.id);
             if (!TicketRepository.isConfigured(config)) {
                 return ui.caution(interaction, "O sistema de tickets não está configurado neste servidor.", "Tickets indisponíveis");
@@ -110,7 +114,8 @@ module.exports = {
                 number,
                 threadId: ticketChannel.id,
                 parentChannelId: created.parentId,
-                userId: interaction.user.id
+                userId: interaction.user.id,
+                reason
             });
 
             const welcomeEmbed = ui.panel({
@@ -118,7 +123,7 @@ module.exports = {
                 emoji: "ticket",
                 title: `Ticket #${paddedNumber}`,
                 description:
-                    `Olá ${interaction.user}! Descreva o motivo do seu ticket com o máximo de detalhes.\n` +
+                    `Olá ${interaction.user}! **Motivo:** ${reason}\nDescreva sua solicitação com o máximo de detalhes.\n` +
                     `A equipe de suporte foi notificada${config.support_role_id ? ` (<@&${config.support_role_id}>)` : ""} e vai te atender em breve.` +
                     (config.ai_enabled && config.ai_auto_reply ? "\n🤖 Enquanto isso, a IA da Nina pode tentar te ajudar. Se precisar de uma pessoa, é só pedir." : ""),
                 thumbnail: interaction.user.displayAvatarURL({ size: 128 }),
@@ -132,7 +137,8 @@ module.exports = {
             await ticketChannel.send({
                 content: config.support_role_id ? `<@&${config.support_role_id}>` : undefined,
                 embeds: [welcomeEmbed],
-                components: [ticketActionRow("open")]
+                components: [ticketActionRow("open")],
+                allowedMentions: { roles: config.support_role_id ? [config.support_role_id] : [] }
             });
 
             await LogManager.send({

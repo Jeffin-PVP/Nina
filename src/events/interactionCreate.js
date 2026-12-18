@@ -263,6 +263,10 @@ module.exports = {
 
             if (interaction.isStringSelectMenu()) {
 
+                if (interaction.customId.startsWith("ticket_")) {
+                    return ticketButtons.execute(interaction);
+                }
+
                 if (interaction.customId === "voicerec_select:pick") {
                     return voiceRecording.select(interaction);
                 }

@@ -2,14 +2,11 @@ const {
     SlashCommandBuilder,
     PermissionFlagsBits,
     ChannelType,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
     MessageFlags
 } = require("discord.js");
 
 const ui = require("../../utils/ui");
-const { e, component } = require("../../utils/emojis");
+const TicketPanelManager = require("../../managers/TicketPanelManager");
 
 const TicketRepository = require("../../database/repositories/TicketRepository");
 const { closeTicket } = require("../../interactions/tickets/buttonHandler");
@@ -65,17 +62,46 @@ module.exports = {
 
             sub
                 .setName("painel")
-                .setDescription("Envia o painel para abrir tickets no canal atual.")
+                .setDescription("Publica um painel de tickets configurável no canal atual.")
                 .addStringOption(option =>
                     option
                         .setName("titulo")
                         .setDescription("Título do painel.")
+                        .setMaxLength(256)
                         .setRequired(false)
                 )
                 .addStringOption(option =>
                     option
                         .setName("descricao")
                         .setDescription("Descrição do painel.")
+                        .setMaxLength(2000)
+                        .setRequired(false)
+                )
+                .addStringOption(option =>
+                    option
+                        .setName("formato")
+                        .setDescription("Formato visual do painel.")
+                        .addChoices(
+                            { name: "Embed", value: "embed" },
+                            { name: "Components V2 (container)", value: "v2" }
+                        )
+                        .setRequired(false)
+                )
+                .addStringOption(option =>
+                    option
+                        .setName("abertura")
+                        .setDescription("Como o usuário escolhe abrir o ticket.")
+                        .addChoices(
+                            { name: "Botão", value: "button" },
+                            { name: "Menu suspenso", value: "menu" }
+                        )
+                        .setRequired(false)
+                )
+                .addStringOption(option =>
+                    option
+                        .setName("opcoes")
+                        .setDescription("Opções do menu: uma por linha, no formato rótulo | descrição.")
+                        .setMaxLength(1000)
                         .setRequired(false)
                 )
 
@@ -188,7 +214,7 @@ module.exports = {
                 color: ui.COLORS.success,
                 emoji: "ticket",
                 title: "Tickets configurados!",
-                description: "Tudo pronto. Agora use `/ticket painel` no canal onde quer o botão de abrir ticket.",
+                description: "Tudo pronto. Use `/ticket painel` no canal desejado para escolher embed ou Components V2, e botão ou menu.",
                 fields: [
                     ui.field("ticket", "Modo", ticketLabel(saved.mode)),
                     ui.field("channel", mode === "thread" ? "Tópicos criados em" : "Canais criados na categoria",
@@ -210,20 +236,37 @@ module.exports = {
                 return ui.caution(interaction, "Configure o sistema primeiro com `/ticket setup`.", "Tickets não configurados");
             }
             const titulo = interaction.options.getString("titulo") || "Central de Suporte";
-            const descricao = interaction.options.getString("descricao") || "Clique no botão abaixo para abrir um ticket com a nossa equipe.";
-            const embed = ui.panel({
-                color: ui.COLORS.info,
-                emoji: "ticket",
+            const descricao = interaction.options.getString("descricao") || "Abra um ticket para falar com a nossa equipe.";
+            const format = interaction.options.getString("formato") || "embed";
+            const trigger = interaction.options.getString("abertura") || "button";
+            const rawOptions = interaction.options.getString("opcoes");
+            if (titulo.length > 256) {
+                return ui.caution(interaction, "O título do painel deve ter no máximo 256 caracteres.", "Título muito longo");
+            }
+            if (rawOptions && trigger !== "menu") {
+                return ui.caution(interaction, "A opção `opcoes` só pode ser usada com `abertura: menu`.", "Opção incompatível");
+            }
+            let options = TicketPanelManager.DEFAULT_OPTIONS;
+            if (trigger === "menu") {
+                if (!rawOptions) {
+                    return ui.caution(interaction, "Para usar o menu, informe `opcoes` com um rótulo por linha, por exemplo: `Suporte | Atendimento geral`.", "Opções do menu");
+                }
+                try {
+                    options = TicketPanelManager.parseOptions(rawOptions);
+                } catch (error) {
+                    return ui.caution(interaction, error.message, "Opções inválidas");
+                }
+            }
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            await interaction.channel.send(TicketPanelManager.buildPanel({
                 title: titulo,
                 description: descricao,
+                format,
+                trigger,
+                options,
                 thumbnail: guild.iconURL({ size: 256 }),
                 source: interaction
-            });
-            const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId("ticket_open").setLabel("Abrir Ticket").setEmoji(component("ticket")).setStyle(ButtonStyle.Primary)
-            );
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            await interaction.channel.send({ embeds: [embed], components: [row] });
+            }));
             return ui.ok(interaction, `O painel de tickets foi enviado em ${interaction.channel}.`, "Painel enviado");
         }
 
@@ -284,7 +327,8 @@ module.exports = {
             const description = openTickets.map(ticket => {
                 const number = String(ticket.number).padStart(4, "0");
                 const claimed = ticket.claimed_by ? ` — assumido por <@${ticket.claimed_by}>` : "";
-                return `${e("ticket")} **#${number}** • <#${ticket.thread_id}>\n┗ aberto por <@${ticket.user_id}>${claimed}`;
+                const reason = ticket.reason ? ` • ${ticket.reason}` : "";
+                return `${e("ticket")} **#${number}** • <#${ticket.thread_id}>\n┗ aberto por <@${ticket.user_id}>${reason}${claimed}`;
             }).join("\n");
             return ui.respond(interaction, ui.panel({
                 color: ui.COLORS.info,
