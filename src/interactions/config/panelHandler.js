@@ -545,6 +545,20 @@ async function execute(interaction) {
         return interaction.update(await ConfigPanelManager.build(interaction, "logs"));
     }
 
+    if (id === "config_logs:enabled") {
+        const current = await GuildRepository.isLogsEnabled(interaction.guild.id);
+        if (!current && !(await GuildRepository.getLogChannel(interaction.guild.id))) {
+            return ui.caution(
+                interaction,
+                "Escolha o canal de logs antes de ativar os registros.",
+                "Canal não configurado"
+            );
+        }
+
+        await GuildRepository.setLogsEnabled(interaction.guild.id, !current);
+        return interaction.update(await ConfigPanelManager.build(interaction, "logs"));
+    }
+
     if (id.startsWith("config_toggle:") || id.startsWith("config_lockdown:") || id === "config_autorole:publish") {
         const target = id.split(":")[1];
         const guildId = interaction.guild.id;
@@ -1036,6 +1050,7 @@ async function execute(interaction) {
 
         if (target === "logs") {
             await GuildRepository.setLogChannel({ guildId: interaction.guild.id, channelId: channel.id });
+            await GuildRepository.setLogsEnabled(interaction.guild.id, true);
             return interaction.update(await ConfigPanelManager.build(interaction, "logs"));
         }
     }

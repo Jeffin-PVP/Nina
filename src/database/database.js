@@ -228,6 +228,7 @@ const statements = [
         economy_enabled INTEGER NOT NULL DEFAULT 1,
         moderation_enabled INTEGER NOT NULL DEFAULT 1,
         prefix TEXT NOT NULL DEFAULT '!',
+        logs_enabled INTEGER NOT NULL DEFAULT 0,
         log_disabled_categories TEXT NULL,
         stats_logs_enabled INTEGER NOT NULL DEFAULT 0,
         levelup_enabled INTEGER NOT NULL DEFAULT 1,
@@ -829,6 +830,10 @@ function migrateGuildSettingsSchema() {
     const columns = new Set(db.prepare("PRAGMA table_info(guild_settings)").all().map(row => row.name));
     if (!columns.has("stats_logs_enabled")) {
         db.exec("ALTER TABLE guild_settings ADD COLUMN stats_logs_enabled INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!columns.has("logs_enabled")) {
+        db.exec("ALTER TABLE guild_settings ADD COLUMN logs_enabled INTEGER NOT NULL DEFAULT 0");
+        db.exec("UPDATE guild_settings SET logs_enabled = 1 WHERE log_channel IS NOT NULL");
     }
 }
 

@@ -20,6 +20,9 @@ class LogManager {
 
             }
 
+            const settings = await GuildRepository.getSettings(data.guild.id);
+            if (!settings.logs_enabled) return false;
+
             // Os canais automáticos do sistema de Stats geram CHANNEL_CREATE/UPDATE/DELETE
             // a cada ciclo de atualização. Eles são ruído para a auditoria normal e podem
             // ser desligados separadamente, sem desativar os demais logs de canais.
@@ -31,12 +34,7 @@ class LogManager {
                 }
             }
 
-            // Busca o canal de logs
-
-            const logChannelId =
-                await GuildRepository.getLogChannel(
-                    data.guild.id
-                );
+            const logChannelId = settings.log_channel;
 
             if (!logChannelId) {
 
@@ -103,7 +101,8 @@ class LogManager {
 
                 embeds: [
                     embed
-                ]
+                ],
+                allowedMentions: { parse: [] }
 
             });
 

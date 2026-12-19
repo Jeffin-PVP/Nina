@@ -105,6 +105,42 @@ module.exports = {
             }).catch(() => {});
         }
 
+        const changes = [];
+        const voiceFlags = [
+            ["selfMute", "Microfone próprio"],
+            ["selfDeaf", "Áudio próprio"],
+            ["serverMute", "Microfone pelo servidor"],
+            ["serverDeaf", "Áudio pelo servidor"],
+            ["streaming", "Transmissão de tela"],
+            ["selfVideo", "Câmera"],
+            ["suppress", "Áudio suprimido"]
+        ];
+
+        for (const [property, label] of voiceFlags) {
+            if (oldState[property] !== newState[property]) {
+                changes.push(`${label}: ${oldState[property] ? "ativado" : "desativado"} → ${newState[property] ? "ativado" : "desativado"}`);
+            }
+        }
+
+        if (
+            oldState.requestToSpeakTimestamp?.getTime() !==
+            newState.requestToSpeakTimestamp?.getTime()
+        ) {
+            changes.push(`Pedido para falar: ${newState.requestToSpeakTimestamp ? "solicitado" : "removido"}`);
+        }
+
+        if (changes.length) {
+            await LogManager.send({
+                type: LogTypes.VOICE_STATE_UPDATE,
+                guild: newState.guild,
+                target: member,
+                extra: {
+                    channel: newState.channel?.name ?? oldState.channel?.name ?? "Desconhecido",
+                    changes
+                }
+            });
+        }
+
         await ServerStatsManager.updateGuild(newState.guild).catch(() => {});
     }
 };

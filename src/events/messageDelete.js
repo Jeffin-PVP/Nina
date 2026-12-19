@@ -10,7 +10,6 @@ module.exports = {
     async execute(message) {
 
         if (!message.guild) return;
-        if (message.partial) return; // conteúdo não estava em cache, nada a mostrar
         if (message.author?.bot) return;
 
         await LogManager.send({
@@ -19,7 +18,12 @@ module.exports = {
             target: message.author,
             channel: message.channel,
             extra: {
-                content: message.content
+                content: message.content,
+                attachments: message.attachments.map(attachment => ({
+                    name: attachment.name,
+                    url: attachment.url
+                })),
+                unavailable: message.partial
             }
         });
 

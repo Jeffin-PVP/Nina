@@ -94,6 +94,7 @@ module.exports = {
                 guildId,
                 channelId: channel.id
             });
+            await GuildRepository.setLogsEnabled(guildId, true);
 
             return ui.respond(interaction, ui.panel({
                 color: ui.COLORS.success,
@@ -113,6 +114,7 @@ module.exports = {
                 guildId,
                 channelId: null
             });
+            await GuildRepository.setLogsEnabled(guildId, false);
 
             return ui.respond(interaction, ui.panel({
                 color: ui.COLORS.neutral,
@@ -173,6 +175,7 @@ module.exports = {
                 title: "Configuração de logs",
                 fields: [
                     ui.field("channel", "Canal", channelText, false),
+                    ui.field("config", "Logs", settings.logs_enabled ? "Ativados" : "Desativados", false),
                     ui.field("config", `Categorias (${activeCount}/${entries.length} ativas)`, ui.clip(categoryLines), false)
                 ],
                 footer: "Use /logs categoria para ativar ou desativar cada uma",

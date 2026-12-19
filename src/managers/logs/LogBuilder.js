@@ -425,6 +425,18 @@ class LogBuilder {
                             name: "📝 Conteúdo",
                             value: (data.extra?.content || "*Sem conteúdo (anexo, embed, etc.)*")
                                 .slice(0, 1000)
+                        },
+                        {
+                            name: "📎 Anexos",
+                            value: data.extra?.attachments?.length
+                                ? data.extra.attachments
+                                    .slice(0, 5)
+                                    .map(attachment => `[${attachment.name}](${attachment.url})`)
+                                    .join("\n")
+                                    .slice(0, 1000)
+                                : data.extra?.unavailable
+                                    ? "*Mensagem fora do cache; conteúdo indisponível*"
+                                    : "*Nenhum*"
                         }
                     );
 
@@ -455,12 +467,42 @@ class LogBuilder {
                         {
                             name: "➡️ Depois",
                             value: (data.extra?.after || "*Vazio*").slice(0, 500)
+                        },
+                        {
+                            name: "📎 Anexos antes/depois",
+                            value: [
+                                `Antes: ${data.extra?.beforeAttachments?.map(attachment => attachment.name).join(", ") || "nenhum"}`,
+                                `Depois: ${data.extra?.afterAttachments?.map(attachment => attachment.name).join(", ") || "nenhum"}`
+                            ].join("\n").slice(0, 1000)
                         }
                     );
 
                 if (data.extra?.url) {
                     embed.setURL(data.extra.url);
                 }
+
+                break;
+
+            case LogTypes.MESSAGE_REACTION_ADD:
+
+            case LogTypes.MESSAGE_REACTION_REMOVE:
+
+                embed
+                    .setColor(data.type === LogTypes.MESSAGE_REACTION_ADD
+                        ? LogColors.MESSAGE_REACTION_ADD
+                        : LogColors.MESSAGE_REACTION_REMOVE)
+                    .setTitle(`${LogIcons[data.type]} Reação ${data.type === LogTypes.MESSAGE_REACTION_ADD ? "Adicionada" : "Removida"}`)
+                    .addFields(
+                        { name: "👤 Usuário", value: targetTag },
+                        { name: "📺 Canal", value: `${data.channel}` },
+                        { name: "😀 Reação", value: String(data.extra?.emoji || "Desconhecida") },
+                        {
+                            name: "📝 Mensagem",
+                            value: (data.extra?.messageContent || "*Sem texto*").slice(0, 500)
+                        }
+                    );
+
+                if (data.extra?.messageUrl) embed.setURL(data.extra.messageUrl);
 
                 break;
 
@@ -481,6 +523,19 @@ class LogBuilder {
                         {
                             name: "🧹 Quantidade",
                             value: `${data.extra?.amount ?? "?"}`
+                        },
+                        {
+                            name: "📝 Mensagens",
+                            value: data.extra?.messages?.length
+                                ? [
+                                    ...data.extra.messages.map(message =>
+                                        `**${message.author}**: ${(message.content || "*Sem texto*").slice(0, 120)} ([abrir](https://discord.com/channels/${data.guild.id}/${data.channel.id}/${message.id}))`
+                                    ),
+                                    data.extra.amount > data.extra.messages.length
+                                        ? `… e mais ${data.extra.amount - data.extra.messages.length} mensagem(ns).`
+                                        : null
+                                ].filter(Boolean).join("\n").slice(0, 1000)
+                                : "*Conteúdo indisponível*"
                         }
                     );
 
@@ -703,6 +758,22 @@ class LogBuilder {
                         {
                             name: "➡️ Para",
                             value: `${data.extra?.to ?? "Desconhecido"}`
+                        }
+                    );
+
+                break;
+
+            case LogTypes.VOICE_STATE_UPDATE:
+
+                embed
+                    .setColor(LogColors.VOICE_STATE_UPDATE)
+                    .setTitle(`${LogIcons.VOICE_STATE_UPDATE} Estado de voz alterado`)
+                    .addFields(
+                        { name: "👤 Usuário", value: targetTag },
+                        { name: "🎙️ Canal", value: String(data.extra?.channel ?? "Desconhecido") },
+                        {
+                            name: "✏️ Alterações",
+                            value: (data.extra?.changes ?? []).join("\n").slice(0, 1000) || "Não especificado"
                         }
                     );
 

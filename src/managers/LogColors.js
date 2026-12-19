@@ -130,6 +130,10 @@ module.exports = {
 
     MESSAGE_EDIT: "#FFD60A",
 
+    MESSAGE_REACTION_ADD: "#30D158",
+
+    MESSAGE_REACTION_REMOVE: "#FF9500",
+
     MESSAGE_BULK_DELETE: "#FF9500",
 
 
@@ -144,6 +148,8 @@ module.exports = {
     VOICE_LEAVE: "#FF3B30",
 
     VOICE_MOVE: "#0A84FF",
+
+    VOICE_STATE_UPDATE: "#BF5AF2",
 
 
     /*

@@ -41,6 +41,8 @@ module.exports = {
 
     MESSAGE_DELETE: E("ui_trashcan"),
     MESSAGE_EDIT: E("ui_title"),
+    MESSAGE_REACTION_ADD: "➕",
+    MESSAGE_REACTION_REMOVE: "➖",
     MESSAGE_BULK_DELETE: E("ui_trashcan"),
 
     /*
@@ -74,6 +76,7 @@ module.exports = {
     VOICE_JOIN: E("ui_voicecsuccess"),
     VOICE_LEAVE: E("ui_voicecdanger"),
     VOICE_MOVE: E("ui_arrowsr"),
+    VOICE_STATE_UPDATE: "🎛️",
 
     /*
     =========================

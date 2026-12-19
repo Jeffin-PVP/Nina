@@ -51,6 +51,8 @@ const CATEGORIES = {
         types: [
             LogTypes.MESSAGE_DELETE,
             LogTypes.MESSAGE_EDIT,
+            LogTypes.MESSAGE_REACTION_ADD,
+            LogTypes.MESSAGE_REACTION_REMOVE,
             LogTypes.MESSAGE_BULK_DELETE
         ]
     },
@@ -86,7 +88,8 @@ const CATEGORIES = {
         types: [
             LogTypes.VOICE_JOIN,
             LogTypes.VOICE_LEAVE,
-            LogTypes.VOICE_MOVE
+            LogTypes.VOICE_MOVE,
+            LogTypes.VOICE_STATE_UPDATE
         ]
     },
 

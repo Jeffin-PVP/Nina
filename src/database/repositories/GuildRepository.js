@@ -175,6 +175,21 @@ class GuildRepository {
 
     }
 
+    static async isLogsEnabled(guildId) {
+
+        const settings = await this.getSettings(guildId);
+        return Boolean(settings.logs_enabled);
+
+    }
+
+    static async setLogsEnabled(guildId, enabled) {
+
+        await this.update(guildId, {
+            logs_enabled: enabled ? 1 : 0
+        });
+
+    }
+
     /*
     =========================
         LOGS DOS STATS

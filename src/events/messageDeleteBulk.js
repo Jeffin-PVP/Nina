@@ -20,7 +20,12 @@ module.exports = {
             guild: channel.guild,
             channel,
             extra: {
-                amount: messages.size
+                amount: messages.size,
+                messages: messages.map(message => ({
+                    author: message.author?.tag ?? message.author?.username ?? "Desconhecido",
+                    content: message.content || "*Sem texto*",
+                    id: message.id
+                })).slice(0, 8)
             }
         });
 

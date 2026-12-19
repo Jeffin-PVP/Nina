@@ -205,7 +205,7 @@ async function buildHome(interaction) {
         [`${E("ui_users")} Comunidade`, [
             ["Boas-vindas", welcome.enabled],
             ["Tickets", TicketRepository.isConfigured(tickets)],
-            ["Logs", !!settings.log_channel],
+            ["Logs", !!settings.log_channel && !!settings.logs_enabled],
             ["Economia", settings.economy_enabled]
         ]],
         [`${E("ui_wrench")} Utilidades`, [
@@ -534,17 +534,25 @@ async function buildTickets(interaction) {
 
 async function buildLogs(interaction) {
     const guildId = interaction.guild.id;
-    const [s, disabled, statsLogsEnabled] = await Promise.all([
+    const [s, disabled, logsEnabled, statsLogsEnabled] = await Promise.all([
         GuildRepository.getSettings(guildId),
         GuildRepository.getDisabledCategories(guildId),
+        GuildRepository.isLogsEnabled(guildId),
         GuildRepository.isStatsLogsEnabled(guildId)
     ]);
-    const container = card(s.log_channel ? ui.COLORS.success : ui.COLORS.neutral);
+    const container = card(logsEnabled && s.log_channel ? ui.COLORS.success : ui.COLORS.neutral);
 
     addHeader(container, E("ui_logs"), "Logs", "Escolha o canal e quais eventos a Nina deve registrar.");
 
     addText(container, `**${E("ui_textc")} Canal de logs**\n${mention(s.log_channel)}`);
     addRow(container, channelSelect("config_channel:logs", "Escolher canal de logs", ChannelType.GuildText));
+
+    addToggle(container, {
+        id: "config_logs:enabled",
+        title: "Logs do servidor",
+        description: "Ativa ou pausa todos os registros sem remover o canal configurado.",
+        enabled: logsEnabled
+    });
 
     addSep(container);
 
