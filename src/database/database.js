@@ -849,6 +849,11 @@ function migrateTicketSchema() {
     const migrations = [
         ["mode", "TEXT NOT NULL DEFAULT 'thread'"],
         ["category_id", "TEXT NULL"],
+        ["panel_title", "TEXT NOT NULL DEFAULT 'Central de Suporte'"],
+        ["panel_description", "TEXT NOT NULL DEFAULT 'Abra um ticket para falar com a nossa equipe.'"],
+        ["panel_format", "TEXT NOT NULL DEFAULT 'embed'"],
+        ["panel_trigger", "TEXT NOT NULL DEFAULT 'button'"],
+        ["panel_options", "TEXT NOT NULL DEFAULT '[{\"label\":\"Suporte geral\",\"description\":\"Fale com a equipe de suporte.\"}]'"],
         ["ai_enabled", "INTEGER NOT NULL DEFAULT 0"],
         ["ai_auto_reply", "INTEGER NOT NULL DEFAULT 1"],
         ["ai_summary", "INTEGER NOT NULL DEFAULT 1"],

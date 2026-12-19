@@ -9,7 +9,8 @@ const {
     ButtonStyle,
     EmbedBuilder,
     MessageFlags,
-    PermissionFlagsBits
+    PermissionFlagsBits,
+    ChannelType
 } = require("discord.js");
 
 const ConfigPanelManager = require("../../managers/ConfigPanelManager");
@@ -17,6 +18,8 @@ const GuildRepository = require("../../database/repositories/GuildRepository");
 const AutomodRepository = require("../../database/repositories/AutomodRepository");
 const WelcomeRepository = require("../../database/repositories/WelcomeRepository");
 const TicketRepository = require("../../database/repositories/TicketRepository");
+const TicketManager = require("../../managers/TicketManager");
+const TicketPanelManager = require("../../managers/TicketPanelManager");
 const AutoroleRepository = require("../../database/repositories/AutoroleRepository");
 const ui = require("../../utils/ui");
 const { CATEGORIES } = require("../../managers/LogCategories");
@@ -99,6 +102,68 @@ async function publishVerificationPanel(guild, channel) {
 function notify(interaction, kind, description, title) {
     const builder = { ok: ui.success, fail: ui.error, caution: ui.warn }[kind];
     return interaction.followUp({ embeds: [builder(description, title, interaction)], flags: MessageFlags.Ephemeral });
+}
+
+function ticketContainerProblem(guild, config) {
+    const me = guild.members.me;
+    if (TicketManager.normalizeMode(config.mode) === "thread") {
+        const parent = config.parent_channel_id && guild.channels.cache.get(config.parent_channel_id);
+        if (!parent || parent.type !== ChannelType.GuildText) return "Escolha um canal de texto válido para criar os tópicos.";
+        const perms = parent.permissionsFor(me);
+        if (!perms?.has(PermissionFlagsBits.ViewChannel) ||
+            !perms.has(PermissionFlagsBits.CreatePrivateThreads) ||
+            !perms.has(PermissionFlagsBits.SendMessagesInThreads)) {
+            return `Em ${parent} preciso de **Ver canal**, **Criar tópicos privados** e **Enviar mensagens em tópicos**.`;
+        }
+        return null;
+    }
+
+    const category = TicketManager.resolveCategory(guild, config);
+    if (!category) return "Escolha uma categoria válida para criar os canais de ticket.";
+    const perms = category.permissionsFor(me);
+    if (!perms?.has(PermissionFlagsBits.ViewChannel) || !perms.has(PermissionFlagsBits.ManageChannels)) {
+        return `Na categoria **${category.name}** preciso de **Ver canal** e **Gerenciar canais**.`;
+    }
+    return null;
+}
+
+function ticketPanelProblem(guild, channel, config) {
+    if (!channel?.isTextBased?.() || channel.isThread?.()) return "Escolha um canal de texto válido para publicar o painel.";
+    const perms = channel.permissionsFor(guild.members.me);
+    if (!perms?.has(PermissionFlagsBits.ViewChannel) || !perms.has(PermissionFlagsBits.SendMessages)) {
+        return `Em ${channel} preciso de **Ver canal** e **Enviar mensagens**.`;
+    }
+    if (TicketPanelManager.normalizeFormat(config.panel_format) === "embed" && !perms.has(PermissionFlagsBits.EmbedLinks)) {
+        return `Em ${channel} também preciso de **Incorporar links** para publicar o painel embed.`;
+    }
+    return null;
+}
+
+async function publishTicketPanel(guild, config, channel) {
+    if (!TicketRepository.isConfigured({ ...config, enabled: 1 })) {
+        return { error: "Configure primeiro o canal ou categoria onde os tickets serão criados." };
+    }
+    const problem = ticketPanelProblem(guild, channel, config);
+    if (problem) return { error: problem };
+
+    let options = TicketPanelManager.DEFAULT_OPTIONS;
+    if (TicketPanelManager.normalizeTrigger(config.panel_trigger) === "menu") {
+        try {
+            options = TicketPanelManager.getOptions(config);
+        } catch (error) {
+            return { error: error.message };
+        }
+    }
+
+    await channel.send(TicketPanelManager.buildPanel({
+        title: config.panel_title || TicketPanelManager.DEFAULT_TITLE,
+        description: config.panel_description || TicketPanelManager.DEFAULT_DESCRIPTION,
+        format: config.panel_format,
+        trigger: config.panel_trigger,
+        options,
+        thumbnail: guild.iconURL({ size: 256 })
+    }));
+    return { ok: true };
 }
 
 async function ferramentas(interaction) {
@@ -366,6 +431,93 @@ async function execute(interaction) {
         return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
     }
 
+    if (id === "config_ticket_format") {
+        const format = TicketPanelManager.normalizeFormat(interaction.values[0]);
+        await TicketRepository.setConfig(interaction.guild.id, { panel_format: format });
+        return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
+    }
+
+    if (id === "config_ticket_trigger") {
+        const trigger = TicketPanelManager.normalizeTrigger(interaction.values[0]);
+        await TicketRepository.setConfig(interaction.guild.id, { panel_trigger: trigger });
+        return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
+    }
+
+    if (id.startsWith("config_ticket:")) {
+        const action = id.split(":")[1];
+        const config = await TicketRepository.getConfig(interaction.guild.id);
+
+        if (action === "edit_panel") {
+            const modal = new ModalBuilder()
+                .setCustomId("config_submit:ticket_panel")
+                .setTitle("Configurar painel de tickets");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder()
+                        .setCustomId("titulo")
+                        .setLabel("Título")
+                        .setStyle(TextInputStyle.Short)
+                        .setRequired(true)
+                        .setMaxLength(256)
+                        .setValue(config.panel_title || TicketPanelManager.DEFAULT_TITLE)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder()
+                        .setCustomId("descricao")
+                        .setLabel("Descrição")
+                        .setStyle(TextInputStyle.Paragraph)
+                        .setRequired(true)
+                        .setMaxLength(2000)
+                        .setValue(config.panel_description || TicketPanelManager.DEFAULT_DESCRIPTION)
+                )
+            );
+            return interaction.showModal(modal);
+        }
+
+        if (action === "edit_options") {
+            let optionsText;
+            try {
+                optionsText = TicketPanelManager.optionsToText(config);
+            } catch {
+                optionsText = TicketPanelManager.DEFAULT_OPTIONS
+                    .map(option => `${option.label} | ${option.description}`).join("\n");
+            }
+            const modal = new ModalBuilder()
+                .setCustomId("config_submit:ticket_options")
+                .setTitle("Opções do menu de tickets");
+            modal.addComponents(new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId("opcoes")
+                    .setLabel("Uma opção por linha: rótulo | descrição")
+                    .setPlaceholder("Suporte | Atendimento geral; Financeiro | Pagamentos e cobranças")
+                    .setStyle(TextInputStyle.Paragraph)
+                    .setRequired(true)
+                    .setMaxLength(4000)
+                    .setValue(optionsText.slice(0, 4000))
+            ));
+            return interaction.showModal(modal);
+        }
+
+        if (action === "publish") {
+            const channel = config.panel_channel_id
+                ? interaction.guild.channels.cache.get(config.panel_channel_id)
+                : null;
+            if (!channel) return ui.caution(interaction, "Escolha o canal do painel antes de publicar.", "Canal não configurado");
+            await interaction.deferUpdate();
+            let result;
+            try {
+                result = await publishTicketPanel(interaction.guild, config, channel);
+            } catch (error) {
+                console.error(`[Config:Tickets:${interaction.guild.id}] Falha ao publicar painel:`, error);
+                result = { error: "Não consegui publicar o painel. Confira as permissões e tente novamente." };
+            }
+            await interaction.editReply(await ConfigPanelManager.build(interaction, "tickets"));
+            return result.ok
+                ? notify(interaction, "ok", `Painel de tickets publicado em ${channel}.`, "Painel publicado")
+                : notify(interaction, "caution", result.error, "Painel não publicado");
+        }
+    }
+
     if (id === "config_category") {
         const category = interaction.values[0];
         return interaction.update(await ConfigPanelManager.build(interaction, category));
@@ -526,6 +678,13 @@ async function execute(interaction) {
 
         if (target === "tickets") {
             const current = await TicketRepository.getConfig(guildId);
+            if (!current.enabled) {
+                if (!TicketRepository.isConfigured({ ...current, enabled: 1 })) {
+                    return ui.caution(interaction, "Configure primeiro o canal ou categoria onde os tickets serão criados.", "Tickets incompletos");
+                }
+                const problem = ticketContainerProblem(interaction.guild, current);
+                if (problem) return ui.caution(interaction, problem, "Verifique as permissões");
+            }
             await TicketRepository.setConfig(guildId, { enabled: current.enabled ? 0 : 1 });
             return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
         }
@@ -856,12 +1015,22 @@ async function execute(interaction) {
         }
 
         if (target === "tickets_category") {
+            if (channel.type !== ChannelType.GuildCategory) return ui.fail(interaction, "Selecione uma categoria válida.", "Categoria inválida");
             await TicketRepository.setConfig(interaction.guild.id, { category_id: channel.id });
             return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
         }
 
         if (target === "tickets") {
+            if (channel.type !== ChannelType.GuildText) return ui.fail(interaction, "Selecione um canal de texto válido.", "Canal inválido");
             await TicketRepository.setConfig(interaction.guild.id, { parent_channel_id: channel.id });
+            return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
+        }
+
+        if (target === "tickets_panel") {
+            if (!channel.isTextBased?.() || channel.isThread?.()) {
+                return ui.fail(interaction, "Selecione um canal de texto válido para publicar o painel.", "Canal inválido");
+            }
+            await TicketRepository.setConfig(interaction.guild.id, { panel_channel_id: channel.id });
             return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
         }
 
@@ -873,8 +1042,10 @@ async function execute(interaction) {
 
     if (id === "config_role:tickets") {
         const role = interaction.roles.first();
-        if (!role) return ui.fail(interaction, "Não consegui identificar o cargo selecionado.", "Cargo inválido");
-        await TicketRepository.setConfig(interaction.guild.id, { support_role_id: role.id });
+        if (role?.id === interaction.guild.id) {
+            return ui.caution(interaction, "Não use @everyone como cargo de suporte.", "Cargo inválido");
+        }
+        await TicketRepository.setConfig(interaction.guild.id, { support_role_id: role?.id ?? null });
         return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
     }
 
@@ -1185,6 +1356,30 @@ async function modal(interaction) {
     const guildId = interaction.guild.id;
 
     if (type.startsWith("ai_")) return AiConfigHandler.modal(interaction);
+
+    if (type === "ticket_panel") {
+        const title = interaction.fields.getTextInputValue("titulo").trim();
+        const description = interaction.fields.getTextInputValue("descricao").trim();
+        if (!title || !description) {
+            return ui.caution(interaction, "O título e a descrição do painel não podem ficar vazios.", "Texto inválido");
+        }
+        await TicketRepository.setConfig(guildId, {
+            panel_title: title,
+            panel_description: description
+        });
+        return ui.respond(interaction, ui.success("Título e descrição do painel de tickets foram atualizados.", "Painel atualizado", interaction), { ephemeral: true });
+    }
+
+    if (type === "ticket_options") {
+        let options;
+        try {
+            options = TicketPanelManager.parseOptions(interaction.fields.getTextInputValue("opcoes"));
+        } catch (error) {
+            return ui.caution(interaction, error.message, "Opções inválidas");
+        }
+        await TicketRepository.setConfig(guildId, { panel_options: JSON.stringify(options) });
+        return ui.respond(interaction, ui.success(`${options.length} opções foram salvas para o menu de tickets.`, "Opções atualizadas", interaction), { ephemeral: true });
+    }
 
     if (type === "security_timeout") {
         const minutes = Number.parseInt(interaction.fields.getTextInputValue("minutos"), 10);

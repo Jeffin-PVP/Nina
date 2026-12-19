@@ -23,6 +23,7 @@ const AutomodRepository = require("../database/repositories/AutomodRepository");
 const WelcomeRepository = require("../database/repositories/WelcomeRepository");
 const TicketRepository = require("../database/repositories/TicketRepository");
 const TicketManager = require("./TicketManager");
+const TicketPanelManager = require("./TicketPanelManager");
 const AiProviderManager = require("../ai/AiProviderManager");
 const AutoroleRepository = require("../database/repositories/AutoroleRepository");
 const ServerStatsRepository = require("../database/repositories/ServerStatsRepository");
@@ -458,6 +459,14 @@ async function buildTickets(interaction) {
     const c = await TicketRepository.getConfig(interaction.guild.id);
     const mode = TicketManager.normalizeMode(c.mode);
     const active = TicketRepository.isConfigured(c);
+    const panelFormat = TicketPanelManager.normalizeFormat(c.panel_format);
+    const panelTrigger = TicketPanelManager.normalizeTrigger(c.panel_trigger);
+    let panelOptions;
+    try {
+        panelOptions = TicketPanelManager.getOptions(c);
+    } catch {
+        panelOptions = [];
+    }
     const container = card(stateColor(active));
 
     addHeader(container, "ticket", "Tickets", "Atendimento e suporte do servidor.");
@@ -483,15 +492,46 @@ async function buildTickets(interaction) {
         addText(container, `**${E("ui_textc")} Canal dos tickets**\n${mention(c.parent_channel_id)}\n\n**${E("user")} Cargo de suporte**\n${roleMention(c.support_role_id)}`);
         addRow(container, channelSelect("config_channel:tickets", "Escolher canal dos tickets", ChannelType.GuildText));
     }
-    addRow(container, roleSelect("config_role:tickets", "Escolher cargo de suporte"));
+    addRow(container, new RoleSelectMenuBuilder()
+        .setCustomId("config_role:tickets")
+        .setPlaceholder("Cargo de suporte (opcional)")
+        .setMinValues(0)
+        .setMaxValues(1));
 
     addSep(container);
+    addText(container, `**Painel de abertura**\nCanal: ${mention(c.panel_channel_id)}\nTítulo: **${ui.clip(c.panel_title || TicketPanelManager.DEFAULT_TITLE, 80)}**\nFormato: **${panelFormat === "v2" ? "Components V2" : "Embed"}** · Abertura: **${panelTrigger === "menu" ? "Menu suspenso" : "Botão"}**`);
+    addRow(container, channelSelect("config_channel:tickets_panel", "Escolher canal do painel", ChannelType.GuildText));
+    addRow(container, new StringSelectMenuBuilder()
+        .setCustomId("config_ticket_format")
+        .setPlaceholder("Formato do painel")
+        .addOptions([
+            { label: "Embed", value: "embed", default: panelFormat === "embed" },
+            { label: "Components V2 (container)", value: "v2", default: panelFormat === "v2" }
+        ]));
+    addRow(container, new StringSelectMenuBuilder()
+        .setCustomId("config_ticket_trigger")
+        .setPlaceholder("Como abrir o ticket")
+        .addOptions([
+            { label: "Botão", value: "button", default: panelTrigger === "button" },
+            { label: "Menu suspenso", value: "menu", default: panelTrigger === "menu" }
+        ]));
+    addText(container, panelTrigger === "menu"
+        ? `**Opções do menu (${panelOptions.length}/25)**\n${panelOptions.length ? ui.clip(panelOptions.map(option => `• ${option.label}`).join("\n"), 500) : "*Edite as opções para corrigir o menu.*"}`
+        : "O botão abre um ticket diretamente. Para oferecer categorias de atendimento, escolha menu suspenso.");
+
+    addSep(container);
+    addText(container, `**IA nos tickets**\n${c.ai_enabled ? "Ativa" : "Desativada"} · Respostas automáticas: ${c.ai_auto_reply ? "sim" : "não"} · Resumo ao fechar: ${c.ai_summary ? "sim" : "não"}`);
     addToggle(container, { id: "config_ai:t_enabled", title: `${E("ui_bot")} IA nos tickets`, description: "A Nina atende o membro até a equipe assumir, usando o FAQ e as instruções abaixo.", enabled: !!c.ai_enabled });
     addToggle(container, { id: "config_ai:t_reply", title: "Responder automaticamente", description: "Desligado: a IA não responde, só resume o ticket ao fechar.", enabled: !!c.ai_auto_reply });
     addToggle(container, { id: "config_ai:t_summary", title: "Resumo ao fechar", description: "Anexa um resumo da IA à transcrição enviada nos logs.", enabled: !!c.ai_summary });
     addText(container, `**Instruções para a IA**\n${c.ai_instructions ? ui.clip(c.ai_instructions, 300) : "*nenhuma — a IA usa só o FAQ (/ia faq)*"}`);
 
-    addNav(container, [actionButton("config_ai:t_instructions", "Instruções da IA", E("ui_bot"))]);
+    addRow(container, actionButton("config_ai:t_instructions", "Instruções da IA", E("ui_bot")));
+    addNav(container, [
+        actionButton("config_ticket:edit_panel", "Editar painel", E("ui_content")),
+        ...(panelTrigger === "menu" ? [actionButton("config_ticket:edit_options", "Editar opções", E("ui_settings"))] : []),
+        actionButton("config_ticket:publish", "Publicar painel", E("ticket"), ButtonStyle.Primary)
+    ]);
     return finish(container);
 }
 

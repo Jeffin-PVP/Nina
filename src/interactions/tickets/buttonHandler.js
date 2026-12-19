@@ -248,7 +248,7 @@ module.exports = {
                 executor: interaction.user,
                 extra: { number: paddedNumber }
             });
-            await TicketRepository.remove(interaction.channel.id);
+            await TicketRepository.markDeleted(interaction.channel.id, interaction.user.id);
             await ui.respond(interaction, ui.panel({
                 color: ui.COLORS.error,
                 emoji: "purge",

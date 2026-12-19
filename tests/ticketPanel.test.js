@@ -47,3 +47,52 @@ test("painel de embed mantém o botão legado de abertura", () => {
     assert.equal(payload.embeds.length, 1);
     assert.equal(payload.components[0].toJSON().components[0].custom_id, "ticket_open");
 });
+
+test("tela de tickets do /config expõe toda a configuração e publicação", async () => {
+    const ConfigPanelManager = require("../src/managers/ConfigPanelManager");
+    const database = require("../src/database/database");
+    const TicketRepository = require("../src/database/repositories/TicketRepository");
+    const guildId = `ticket-config-test-${Date.now()}-${Math.random()}`;
+    const interaction = {
+        guild: {
+            id: guildId,
+            channels: { cache: { get: () => null } }
+        }
+    };
+
+    try {
+        const collectIds = payload => {
+            const ids = new Set();
+            const visit = component => {
+                if (component.custom_id) ids.add(component.custom_id);
+                for (const child of component.components || []) visit(child);
+                if (component.accessory) visit(component.accessory);
+            };
+            visit(payload.components[0].toJSON());
+            return ids;
+        };
+        let payload = await ConfigPanelManager.build(interaction, "tickets");
+        let ids = collectIds(payload);
+
+        for (const id of [
+            "config_ticket_mode",
+            "config_channel:tickets",
+            "config_channel:tickets_panel",
+            "config_role:tickets",
+            "config_ticket_format",
+            "config_ticket_trigger",
+            "config_ticket:edit_panel",
+            "config_ticket:publish"
+        ]) {
+            assert.ok(ids.has(id), `controle ausente: ${id}`);
+        }
+
+        await TicketRepository.setConfig(guildId, { mode: "channel", panel_trigger: "menu" });
+        payload = await ConfigPanelManager.build(interaction, "tickets");
+        ids = collectIds(payload);
+        assert.ok(ids.has("config_channel:tickets_category"));
+        assert.ok(ids.has("config_ticket:edit_options"));
+    } finally {
+        await database.run("DELETE FROM ticket_config WHERE guild_id = ?", [guildId]);
+    }
+});

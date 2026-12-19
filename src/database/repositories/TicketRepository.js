@@ -298,6 +298,24 @@ class TicketRepository {
 
     }
 
+    static async markDeleted(threadId, deletedBy) {
+
+        await database.run(
+
+            `
+            UPDATE tickets
+            SET status = 'deleted',
+                closed_at = COALESCE(closed_at, CURRENT_TIMESTAMP),
+                closed_by = COALESCE(closed_by, ?)
+            WHERE thread_id = ?
+            `,
+
+            [deletedBy, threadId]
+
+        );
+
+    }
+
     static async setAiActive(threadId, active) {
 
         await database.run(

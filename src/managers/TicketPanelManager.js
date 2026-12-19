@@ -13,6 +13,11 @@ const { e, component } = require("../utils/emojis");
 
 const DEFAULT_OPTIONS = [{ label: "Suporte geral", description: "Fale com a equipe de suporte." }];
 const MAX_OPTIONS = 25;
+const DEFAULT_TITLE = "Central de Suporte";
+const DEFAULT_DESCRIPTION = "Abra um ticket para falar com a nossa equipe.";
+
+const normalizeFormat = format => format === "v2" ? "v2" : "embed";
+const normalizeTrigger = trigger => trigger === "menu" ? "menu" : "button";
 
 function parseOptions(raw) {
     const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -41,7 +46,29 @@ function parseOptions(raw) {
     });
 }
 
+function getOptions(config) {
+    if (!config.panel_options) return DEFAULT_OPTIONS;
+    let options;
+    try {
+        options = JSON.parse(config.panel_options);
+    } catch {
+        throw new Error("As opções salvas do menu estão inválidas. Edite as opções no painel e tente novamente.");
+    }
+    if (!Array.isArray(options)) {
+        throw new Error("As opções salvas do menu estão inválidas. Edite as opções no painel e tente novamente.");
+    }
+    return parseOptions(options.map(option => `${option?.label || ""} | ${option?.description || ""}`).join("\n"));
+}
+
+function optionsToText(config) {
+    return getOptions(config)
+        .map(option => `${option.label}${option.description ? ` | ${option.description}` : ""}`)
+        .join("\n");
+}
+
 function buildPanel({ title, description, format, trigger, options, thumbnail, source }) {
+    format = normalizeFormat(format);
+    trigger = normalizeTrigger(trigger);
     const row = new ActionRowBuilder();
     if (trigger === "menu") {
         const menu = new StringSelectMenuBuilder()
@@ -91,4 +118,15 @@ function buildPanel({ title, description, format, trigger, options, thumbnail, s
     return { embeds: [embed], components: [row], allowedMentions: { parse: [] } };
 }
 
-module.exports = { DEFAULT_OPTIONS, MAX_OPTIONS, parseOptions, buildPanel };
+module.exports = {
+    DEFAULT_OPTIONS,
+    DEFAULT_TITLE,
+    DEFAULT_DESCRIPTION,
+    MAX_OPTIONS,
+    normalizeFormat,
+    normalizeTrigger,
+    parseOptions,
+    getOptions,
+    optionsToText,
+    buildPanel
+};

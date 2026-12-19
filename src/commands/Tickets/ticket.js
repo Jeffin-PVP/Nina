@@ -235,10 +235,10 @@ module.exports = {
             if (!TicketRepository.isConfigured({ ...config, enabled: 1 })) {
                 return ui.caution(interaction, "Configure o sistema primeiro com `/ticket setup`.", "Tickets não configurados");
             }
-            const titulo = interaction.options.getString("titulo") || "Central de Suporte";
-            const descricao = interaction.options.getString("descricao") || "Abra um ticket para falar com a nossa equipe.";
-            const format = interaction.options.getString("formato") || "embed";
-            const trigger = interaction.options.getString("abertura") || "button";
+            const titulo = interaction.options.getString("titulo") || config.panel_title || TicketPanelManager.DEFAULT_TITLE;
+            const descricao = interaction.options.getString("descricao") || config.panel_description || TicketPanelManager.DEFAULT_DESCRIPTION;
+            const format = TicketPanelManager.normalizeFormat(interaction.options.getString("formato") || config.panel_format);
+            const trigger = TicketPanelManager.normalizeTrigger(interaction.options.getString("abertura") || config.panel_trigger);
             const rawOptions = interaction.options.getString("opcoes");
             if (titulo.length > 256) {
                 return ui.caution(interaction, "O título do painel deve ter no máximo 256 caracteres.", "Título muito longo");
@@ -248,15 +248,23 @@ module.exports = {
             }
             let options = TicketPanelManager.DEFAULT_OPTIONS;
             if (trigger === "menu") {
-                if (!rawOptions) {
-                    return ui.caution(interaction, "Para usar o menu, informe `opcoes` com um rótulo por linha, por exemplo: `Suporte | Atendimento geral`.", "Opções do menu");
-                }
                 try {
-                    options = TicketPanelManager.parseOptions(rawOptions);
+                    options = rawOptions
+                        ? TicketPanelManager.parseOptions(rawOptions)
+                        : TicketPanelManager.getOptions(config);
                 } catch (error) {
                     return ui.caution(interaction, error.message, "Opções inválidas");
                 }
             }
+            const panelConfig = {
+                panel_title: titulo,
+                panel_description: descricao,
+                panel_format: format,
+                panel_trigger: trigger,
+                panel_channel_id: interaction.channel.id
+            };
+            if (trigger === "menu") panelConfig.panel_options = JSON.stringify(options);
+            await TicketRepository.setConfig(guild.id, panelConfig);
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             await interaction.channel.send(TicketPanelManager.buildPanel({
                 title: titulo,
