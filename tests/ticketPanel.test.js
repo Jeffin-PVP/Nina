@@ -63,16 +63,19 @@ test("tela de tickets do /config expõe toda a configuração e publicação", a
     try {
         const collectIds = payload => {
             const ids = new Set();
+            let count = 0;
             const visit = component => {
+                count++;
                 if (component.custom_id) ids.add(component.custom_id);
                 for (const child of component.components || []) visit(child);
                 if (component.accessory) visit(component.accessory);
             };
             visit(payload.components[0].toJSON());
-            return ids;
+            return { ids, count };
         };
         let payload = await ConfigPanelManager.build(interaction, "tickets");
-        let ids = collectIds(payload);
+        let { ids, count } = collectIds(payload);
+        assert.ok(count <= 40, `tela padrão usa ${count} componentes`);
 
         for (const id of [
             "config_ticket_mode",
@@ -89,7 +92,8 @@ test("tela de tickets do /config expõe toda a configuração e publicação", a
 
         await TicketRepository.setConfig(guildId, { mode: "channel", panel_trigger: "menu" });
         payload = await ConfigPanelManager.build(interaction, "tickets");
-        ids = collectIds(payload);
+        ({ ids, count } = collectIds(payload));
+        assert.ok(count <= 40, `tela de canal/menu usa ${count} componentes`);
         assert.ok(ids.has("config_channel:tickets_category"));
         assert.ok(ids.has("config_ticket:edit_options"));
     } finally {
