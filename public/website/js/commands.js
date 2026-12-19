@@ -167,6 +167,17 @@ const commands = [
         description: "Recursos relacionados a mensagens diretas."
     },
 
+    // =====================================================
+    // COMUNIDADE
+    // =====================================================
+
+    {
+        name: "/anuncio",
+        category: "Comunidade",
+        icon: "📣",
+        description: "Agenda, lista e cancela anúncios do servidor."
+    },
+
 
     // =====================================================
     // UTILIDADE

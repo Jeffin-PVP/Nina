@@ -324,6 +324,22 @@ const statements = [
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
 
+    `CREATE TABLE IF NOT EXISTS scheduled_announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guild_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        content TEXT NOT NULL,
+        scheduled_at INTEGER NOT NULL,
+        recurrence TEXT NOT NULL DEFAULT 'once',
+        status TEXT NOT NULL DEFAULT 'scheduled',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NULL,
+        message_id TEXT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    )`,
+
     `CREATE TABLE IF NOT EXISTS giveaway_entries (
         giveaway_id INTEGER NOT NULL,
         user_id TEXT NOT NULL,
@@ -790,6 +806,7 @@ const indexes = [
     `CREATE INDEX IF NOT EXISTS idx_temporary_bans_expiry ON temporary_bans (expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_tickets_guild_status ON tickets (guild_id, status)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_running ON giveaways (guild_id, status, ends_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_scheduled_announcements_due ON scheduled_announcements (status, scheduled_at)`,
     `CREATE INDEX IF NOT EXISTS idx_global_bans_banned_at ON global_bans (banned_at)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_voice_rooms_guild ON temp_voice_rooms (guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_voice_bans_guild ON temp_voice_bans (guild_id)`,

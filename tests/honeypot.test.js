@@ -216,6 +216,10 @@ test("Security Center: painel web e comandos estão integrados", () => {
     assert.match(routes, /security\/rules/);
     assert.match(read("public/panel/index.html"), /id="secao-honeypot"/);
     assert.match(read("public/panel/app.js"), /carregarHoneypot/);
-    assert.match(read("src/events/interactionCreate.js"), /config_honeypot_action/);
+    assert.match(
+        read("src/events/interactionCreate.js"),
+        /if \(interaction\.isStringSelectMenu\(\)\) \{[\s\S]*?if \(interaction\.customId\.startsWith\("config_"\)\) \{\s*return configPanel\.execute\(interaction\);/
+    );
+    assert.match(read("src/interactions/config/panelHandler.js"), /if \(id === "config_honeypot_action"\)/);
     assert.match(read("src/events/messageUpdate.js"), /SecurityManager\.handleEdit/);
 });

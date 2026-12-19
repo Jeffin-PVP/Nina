@@ -25,6 +25,9 @@ const ApiServer =
 const GiveawayManager =
     require("./src/managers/GiveawayManager");
 
+const AnnouncementManager =
+    require("./src/managers/AnnouncementManager");
+
 const PresenceManager =
     require("./src/managers/PresenceManager");
 
@@ -277,6 +280,8 @@ client.once(
         );
 
         GiveawayManager.start(client);
+
+        AnnouncementManager.start(client);
 
         PresenceManager.start(client);
 
