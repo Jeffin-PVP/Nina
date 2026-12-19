@@ -6,6 +6,11 @@ const RECURRENCES = {
     daily: 24 * 60 * 60 * 1000,
     weekly: 7 * 24 * 60 * 60 * 1000
 };
+const TIME_UNITS = {
+    minutes: 60 * 1000,
+    hours: 60 * 60 * 1000,
+    days: 24 * 60 * 60 * 1000
+};
 const POLL_INTERVAL_MS = 15_000;
 const STALE_SEND_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
@@ -13,33 +18,17 @@ const MAX_ATTEMPTS = 5;
 let timer = null;
 let running = false;
 
-function parseScheduledAt(value, now = Date.now()) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/i.exec(value.trim());
-    if (!match) {
-        throw new Error("Use ISO 8601 com fuso, por exemplo `2026-12-20T14:30-03:00`.");
+function calculateScheduledAt(amount, unit, now = Date.now()) {
+    const unitMs = TIME_UNITS[unit];
+    if (!Number.isInteger(amount) || amount < 1 || !unitMs) {
+        throw new Error("Informe um prazo válido em minutos, horas ou dias.");
     }
 
-    const [, year, month, day, hour, minute, second = "0", fraction = "", zone] = match;
-    const dateParts = [year, month, day, hour, minute, second].map(Number);
-    const [y, mo, d, h, min, sec] = dateParts;
-    const check = new Date(Date.UTC(y, mo - 1, d, h, min, sec));
-    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 ||
-        check.getUTCDate() !== d || h > 23 || min > 59 || sec > 59) {
-        throw new Error("A data e a hora informadas não existem.");
+    const delay = amount * unitMs;
+    if (delay > 366 * 24 * 60 * 60 * 1000) {
+        throw new Error("O agendamento pode ser feito com até 366 dias de antecedência.");
     }
-
-    if (zone.toUpperCase() !== "Z") {
-        const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
-        if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) {
-            throw new Error("O fuso horário informado é inválido.");
-        }
-    }
-
-    const timestamp = Date.parse(value);
-    if (!Number.isFinite(timestamp)) throw new Error("Não consegui interpretar essa data e hora.");
-    if (timestamp <= now + 30_000) throw new Error("Agende para pelo menos 30 segundos no futuro.");
-    if (timestamp > now + 366 * 24 * 60 * 60 * 1000) throw new Error("O agendamento pode ser feito com até um ano de antecedência.");
-    return timestamp;
+    return now + delay;
 }
 
 function nextScheduledAt(scheduledAt, recurrence, now = Date.now()) {
@@ -145,7 +134,7 @@ function start(client) {
 
 module.exports = {
     RECURRENCES,
-    parseScheduledAt,
+    calculateScheduledAt,
     nextScheduledAt,
     channelProblem,
     start,

@@ -13,6 +13,11 @@ const RECURRENCE_CHOICES = [
     { name: "A cada 24 horas", value: "daily" },
     { name: "A cada 7 dias", value: "weekly" }
 ];
+const TIME_UNIT_CHOICES = [
+    { name: "Minutos", value: "minutes" },
+    { name: "Horas", value: "hours" },
+    { name: "Dias", value: "days" }
+];
 
 function isAdmin(interaction) {
     return interaction.inGuild() && interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
@@ -40,10 +45,16 @@ module.exports = {
                 .setDescription("Texto do anúncio (menções não serão notificadas).")
                 .setMaxLength(2000)
                 .setRequired(true))
+            .addIntegerOption(option => option
+                .setName("em")
+                .setDescription("Quanto tempo falta para publicar? (máximo: 366 dias)")
+                .setMinValue(1)
+                .setMaxValue(525600)
+                .setRequired(true))
             .addStringOption(option => option
-                .setName("quando")
-                .setDescription("Data ISO 8601 com fuso, ex.: 2026-12-20T14:30-03:00.")
-                .setMaxLength(35)
+                .setName("unidade")
+                .setDescription("Unidade de tempo até a publicação.")
+                .addChoices(...TIME_UNIT_CHOICES)
                 .setRequired(true))
             .addStringOption(option => option
                 .setName("repeticao")
@@ -80,9 +91,12 @@ module.exports = {
 
             let scheduledAt;
             try {
-                scheduledAt = AnnouncementManager.parseScheduledAt(interaction.options.getString("quando", true));
+                scheduledAt = AnnouncementManager.calculateScheduledAt(
+                    interaction.options.getInteger("em", true),
+                    interaction.options.getString("unidade", true)
+                );
             } catch (error) {
-                return ui.caution(interaction, error.message, "Data inválida");
+                return ui.caution(interaction, error.message, "Prazo inválido");
             }
 
             const recurrence = interaction.options.getString("repeticao") || "once";

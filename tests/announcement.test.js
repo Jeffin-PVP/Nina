@@ -6,15 +6,14 @@ const AnnouncementManager = require("../src/managers/AnnouncementManager");
 const AnnouncementRepository = require("../src/database/repositories/AnnouncementRepository");
 const database = require("../src/database/database");
 
-test("data de anúncio exige ISO 8601 com fuso e rejeita datas inválidas", () => {
+test("prazo do anúncio converte minutos, horas e dias em horário de envio", () => {
     const now = Date.parse("2026-01-01T00:00:00Z");
-    assert.equal(
-        AnnouncementManager.parseScheduledAt("2026-01-02T12:30-03:00", now),
-        Date.parse("2026-01-02T15:30:00Z")
-    );
-    assert.throws(() => AnnouncementManager.parseScheduledAt("2026-01-02T12:30", now), /fuso/);
-    assert.throws(() => AnnouncementManager.parseScheduledAt("2026-02-30T12:30Z", now), /não existem/);
-    assert.throws(() => AnnouncementManager.parseScheduledAt("2025-12-31T12:30Z", now), /futuro/);
+    assert.equal(AnnouncementManager.calculateScheduledAt(30, "minutes", now), now + 30 * 60_000);
+    assert.equal(AnnouncementManager.calculateScheduledAt(2, "hours", now), now + 2 * 60 * 60_000);
+    assert.equal(AnnouncementManager.calculateScheduledAt(3, "days", now), now + 3 * 24 * 60 * 60_000);
+    assert.throws(() => AnnouncementManager.calculateScheduledAt(0, "hours", now), /prazo válido/);
+    assert.throws(() => AnnouncementManager.calculateScheduledAt(367, "days", now), /366 dias/);
+    assert.throws(() => AnnouncementManager.calculateScheduledAt(1, "weeks", now), /prazo válido/);
 });
 
 test("recorrência avança ao próximo horário futuro sem enviar ocorrências atrasadas em sequência", () => {
