@@ -74,7 +74,7 @@ const CATEGORY_OPTIONS = [
     { value: "verification", label: "Verificação", description: "Libera o servidor só após o membro confirmar", emoji: E("ui_check") },
     { value: "accountfilter", label: "Contas novas", description: "Filtro de contas recém-criadas", emoji: E("ui_block") },
     { value: "weeklyreport", label: "Relatório semanal", description: "Resumo automático de atividade e moderação", emoji: E("ui_date") },
-    { value: "global_translate", label: "Global Translate", description: "Tradução automática por canal", emoji: "🌎" },
+    { value: "global_translate", label: "Global Translate", description: "Tradução automática por canal", emoji: E("globo") },
     { value: "backup", label: "Backup", description: "Salvar e restaurar cargos e canais", emoji: E("pasta") }
 ];
 
