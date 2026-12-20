@@ -1252,7 +1252,7 @@ async function buildGlobalTranslate(interaction, page = 0) {
                 ? `${language1.flag} ${language1.name} ↔ ${language2.flag} ${language2.name}`
                 : `${config.language_1} ↔ ${config.language_2}`;
             return `${config.enabled ? "🟢" : "⚪"} ${channel ? `<#${channel.id}>` : `Canal ${config.channel_id}`} · ${pair} · ${config.enabled ? "Ativo" : "Desativado"}`;
-        }).join("\n"));
+        }).join("\n"));//
 
         addRow(container, new StringSelectMenuBuilder()
             .setCustomId("config_global_translate:edit")

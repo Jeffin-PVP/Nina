@@ -727,7 +727,7 @@ async function execute(interaction) {
                     return ui.caution(interaction, notice.error, "Honeypot ativado sem aviso");
                 }
                 return;
-            }
+            }//
             await SecurityRepository.update(guildId, { [field]: current[field] ? 0 : 1 });
             return interaction.update(await ConfigPanelManager.build(interaction, "security"));
         }
