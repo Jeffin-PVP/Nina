@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const GroqTranslationService = require("../src/services/GroqTranslationService");
 const GlobalTranslateRepository = require("../src/database/repositories/GlobalTranslateRepository");
+const translateCommand = require("../src/commands/Utility/traduzir");
 
 function fakeGroqClient(result, calls = []) {
     return {
@@ -74,6 +75,73 @@ test("ignora idiomas que não fazem parte do par configurado", async () => {
     );
 
     assert.equal(result, null);
+});
+
+test("traduz um texto para o idioma selecionado no comando", async () => {
+    const calls = [];
+    const text = "Good morning!";
+    const result = await GroqTranslationService.translateToLanguage(
+        text,
+        "pt-BR",
+        {
+            client: fakeGroqClient(
+                { translation: "Bom dia!", alreadyInTargetLanguage: false },
+                calls
+            )
+        }
+    );
+
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0].messages[1].content), {
+        targetLanguage: "pt-BR",
+        text
+    });
+    assert.deepEqual(result, {
+        targetLanguage: "pt-BR",
+        translatedText: "Bom dia!",
+        alreadyInTargetLanguage: false
+    });
+});
+
+test("a resposta do comando oferece os idiomas suportados e é /traduzir", () => {
+    const command = translateCommand.data.toJSON();
+    assert.equal(command.name, "traduzir");
+    assert.equal(command.options[1].name, "idioma");
+    assert.equal(command.options[1].choices.length, GroqTranslationService.LANGUAGES.length);
+    assert.ok(command.options[1].choices.some(choice => choice.value === "pt-BR"));
+});
+
+test("responde com texto simples e sem menções ativadas", async () => {
+    const originalIsConfigured = GroqTranslationService.isConfigured;
+    const originalTranslate = GroqTranslationService.translateToLanguage;
+    let response;
+    GroqTranslationService.isConfigured = () => true;
+    GroqTranslationService.translateToLanguage = async () => ({
+        targetLanguage: "pt-BR",
+        translatedText: "@everyone Hello!",
+        alreadyInTargetLanguage: false
+    });
+
+    try {
+        await translateCommand.execute({
+            options: {
+                getString: name => name === "texto" ? "@everyone Hello!" : "pt-BR"
+            },
+            user: { id: "99999999999999074" },
+            deferReply: async () => {},
+            editReply: async payload => {
+                response = payload;
+            },
+            followUp: async () => {}
+        });
+
+        assert.match(response.content, /Tradução para/);
+        assert.equal(response.embeds, undefined);
+        assert.deepEqual(response.allowedMentions, { parse: [] });
+    } finally {
+        GroqTranslationService.isConfigured = originalIsConfigured;
+        GroqTranslationService.translateToLanguage = originalTranslate;
+    }
 });
 
 test("recusa resposta inválida do provedor", async () => {
