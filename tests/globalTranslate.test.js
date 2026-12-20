@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const GroqTranslationService = require("../src/services/GroqTranslationService");
 const GlobalTranslateRepository = require("../src/database/repositories/GlobalTranslateRepository");
 const translateCommand = require("../src/commands/Utility/traduzir");
+const privateTranslateCommand = require("../src/commands/Utility/traducao");
 
 function fakeGroqClient(result, calls = []) {
     return {
@@ -111,6 +112,10 @@ test("a resposta do comando oferece os idiomas suportados e é /traduzir", () =>
     assert.ok(command.options[1].choices.some(choice => choice.value === "pt-BR"));
 });
 
+test("/tradução é um comando separado com nome localizado", () => {
+    assert.equal(privateTranslateCommand.data.toJSON().name, "tradução");
+});
+
 test("responde com texto simples e sem menções ativadas", async () => {
     const originalIsConfigured = GroqTranslationService.isConfigured;
     const originalTranslate = GroqTranslationService.translateToLanguage;
@@ -138,6 +143,47 @@ test("responde com texto simples e sem menções ativadas", async () => {
         assert.match(response.content, /Tradução para/);
         assert.equal(response.embeds, undefined);
         assert.deepEqual(response.allowedMentions, { parse: [] });
+    } finally {
+        GroqTranslationService.isConfigured = originalIsConfigured;
+        GroqTranslationService.translateToLanguage = originalTranslate;
+    }
+});
+
+test("resposta de /tradução e suas continuações são privadas", async () => {
+    const originalIsConfigured = GroqTranslationService.isConfigured;
+    const originalTranslate = GroqTranslationService.translateToLanguage;
+    let deferOptions;
+    let response;
+    const followUps = [];
+    GroqTranslationService.isConfigured = () => true;
+    GroqTranslationService.translateToLanguage = async () => ({
+        targetLanguage: "pt-BR",
+        translatedText: "Olá! ".repeat(400),
+        alreadyInTargetLanguage: false
+    });
+
+    try {
+        await privateTranslateCommand.execute({
+            options: {
+                getString: name => name === "texto" ? "Hello!" : "pt-BR"
+            },
+            user: { id: "99999999999999075" },
+            deferReply: async options => {
+                deferOptions = options;
+            },
+            editReply: async payload => {
+                response = payload;
+            },
+            followUp: async payload => {
+                followUps.push(payload);
+            }
+        });
+
+        assert.deepEqual(deferOptions, { ephemeral: true });
+        assert.match(response.content, /Tradução para/);
+        assert.equal(response.embeds, undefined);
+        assert.ok(followUps.length > 0);
+        assert.ok(followUps.every(payload => payload.ephemeral === true));
     } finally {
         GroqTranslationService.isConfigured = originalIsConfigured;
         GroqTranslationService.translateToLanguage = originalTranslate;

@@ -35,78 +35,93 @@ function splitPlainText(value) {
     return chunks;
 }
 
-module.exports = {
-    data: new SlashCommandBuilder()
-        .setName("traduzir")
-        .setDescription("Traduz um texto para o idioma escolhido.")
-        .addStringOption(option =>
-            option.setName("texto")
-                .setDescription("Texto que você quer traduzir.")
-                .setRequired(true)
-                .setMaxLength(4000)
-        )
-        .addStringOption(option =>
-            option.setName("idioma")
-                .setDescription("Idioma para o qual deseja traduzir.")
-                .setRequired(true)
-                .addChoices(...GroqTranslationService.LANGUAGES.map(language => ({
-                    name: language.name,
-                    value: language.code
-                })))
-        ),
-    cooldown: 5,
+function createTranslationCommand(commandName, privateReply = false) {
+    return {
+        data: new SlashCommandBuilder()
+            .setName(commandName)
+            .setDescription("Traduz um texto para o idioma escolhido.")
+            .addStringOption(option =>
+                option.setName("texto")
+                    .setDescription("Texto que você quer traduzir.")
+                    .setRequired(true)
+                    .setMaxLength(4000)
+            )
+            .addStringOption(option =>
+                option.setName("idioma")
+                    .setDescription("Idioma para o qual deseja traduzir.")
+                    .setRequired(true)
+                    .addChoices(...GroqTranslationService.LANGUAGES.map(language => ({
+                        name: language.name,
+                        value: language.code
+                    })))
+            ),
+        cooldown: 5,
 
-    async execute(interaction) {
-        const text = interaction.options.getString("texto", true).trim();
-        const targetCode = interaction.options.getString("idioma", true);
-        const target = GroqTranslationService.getLanguage(targetCode);
+        async execute(interaction) {
+            const text = interaction.options.getString("texto", true).trim();
+            const targetCode = interaction.options.getString("idioma", true);
+            const target = GroqTranslationService.getLanguage(targetCode);
 
-        if (!text) {
-            return interaction.reply({
-                content: "Digite o texto que deseja traduzir.",
-                ephemeral: true
-            });
-        }
+            if (!text) {
+                return interaction.reply({
+                    content: "Digite o texto que deseja traduzir.",
+                    ephemeral: true
+                });
+            }
 
-        if (!GroqTranslationService.isConfigured()) {
-            return interaction.reply({
-                content: `O serviço de tradução está indisponível. Configure \`${GroqTranslationService.API_KEY_ENV}\` no ambiente do bot.`,
-                ephemeral: true
-            });
-        }
+            if (!target) {
+                return interaction.reply({
+                    content: "Escolha um idioma de destino válido.",
+                    ephemeral: true
+                });
+            }
 
-        await interaction.deferReply();
+            if (!GroqTranslationService.isConfigured()) {
+                return interaction.reply({
+                    content: `O serviço de tradução está indisponível. Configure \`${GroqTranslationService.API_KEY_ENV}\` no ambiente do bot.`,
+                    ephemeral: true
+                });
+            }
 
-        let result;
-        try {
-            result = await GroqTranslationService.translateToLanguage(
-                text,
-                targetCode,
-                { maxTokens: 4096 }
-            );
-        } catch (error) {
-            console.error(`[traduzir] Falha para ${interaction.user.id}:`, error.message);
-            return interaction.editReply({
-                content: "Não consegui traduzir o texto agora. Tente novamente em instantes.",
+            await interaction.deferReply({ ephemeral: privateReply });
+
+            let result;
+            try {
+                result = await GroqTranslationService.translateToLanguage(
+                    text,
+                    targetCode,
+                    { maxTokens: 4096 }
+                );
+            } catch (error) {
+                console.error(`[${commandName}] Falha para ${interaction.user.id}:`, error.message);
+                return interaction.editReply({
+                    content: "Não consegui traduzir o texto agora. Tente novamente em instantes.",
+                    allowedMentions: { parse: [] }
+                });
+            }
+
+            const heading = result.alreadyInTargetLanguage
+                ? `O texto já está em **${target.name}**:`
+                : `Tradução para **${target.name}**:`;
+            const chunks = splitPlainText(`${heading}\n${result.translatedText}`);
+
+            await interaction.editReply({
+                content: chunks[0],
                 allowedMentions: { parse: [] }
             });
+
+            for (const chunk of chunks.slice(1)) {
+                await interaction.followUp({
+                    content: chunk,
+                    ephemeral: privateReply,
+                    allowedMentions: { parse: [] }
+                });
+            }
         }
+    };
+}
 
-        const heading = result.alreadyInTargetLanguage
-            ? `O texto já está em **${target.name}**:`
-            : `Tradução para **${target.name}**:`;
-        const chunks = splitPlainText(`${heading}\n${result.translatedText}`);
+const command = createTranslationCommand("traduzir");
+command.createTranslationCommand = createTranslationCommand;
 
-        await interaction.editReply({
-            content: chunks[0],
-            allowedMentions: { parse: [] }
-        });
-
-        for (const chunk of chunks.slice(1)) {
-            await interaction.followUp({
-                content: chunk,
-                allowedMentions: { parse: [] }
-            });
-        }
-    }
-};
+module.exports = command;
