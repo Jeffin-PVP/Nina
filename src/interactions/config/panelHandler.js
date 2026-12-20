@@ -45,6 +45,140 @@ const AccountFilterManager = require("../../managers/AccountFilterManager");
 const WeeklyReportManager = require("../../managers/WeeklyReportManager");
 const BackupManager = require("../../managers/BackupManager");
 const AiConfigHandler = require("./aiHandler");
+const GlobalTranslateRepository = require("../../database/repositories/GlobalTranslateRepository");
+
+const globalTranslateDrafts = new Map();
+const GLOBAL_TRANSLATE_DRAFT_TTL = 10 * 60 * 1000;
+
+function globalTranslateDraftKey(interaction) {
+    return `${interaction.guild.id}:${interaction.user.id}`;
+}
+
+function getGlobalTranslateDraft(interaction) {
+    const key = globalTranslateDraftKey(interaction);
+    const draft = globalTranslateDrafts.get(key);
+    if (!draft || Date.now() - draft.updatedAt > GLOBAL_TRANSLATE_DRAFT_TTL) {
+        globalTranslateDrafts.delete(key);
+        return {};
+    }
+    return draft;
+}
+
+function setGlobalTranslateDraft(interaction, changes) {
+    const now = Date.now();
+    for (const [key, draft] of globalTranslateDrafts) {
+        if (now - draft.updatedAt > GLOBAL_TRANSLATE_DRAFT_TTL) globalTranslateDrafts.delete(key);
+    }
+    globalTranslateDrafts.set(globalTranslateDraftKey(interaction), {
+        ...getGlobalTranslateDraft(interaction),
+        ...changes,
+        updatedAt: now
+    });
+}
+
+async function handleGlobalTranslate(interaction) {
+    const [, action, parameter] = interaction.customId.split(":");
+    const guildId = interaction.guild.id;
+
+    if (action === "add") {
+        setGlobalTranslateDraft(interaction, { channelId: null, languages: [] });
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate_add", {}));
+    }
+
+    if (action === "overview") {
+        globalTranslateDrafts.delete(globalTranslateDraftKey(interaction));
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate"));
+    }
+
+    if (action === "page") {
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate", Number(parameter)));
+    }
+
+    if (action === "add_channel") {
+        const channel = interaction.channels.first();
+        if (!channel || channel.guildId !== guildId || channel.type !== ChannelType.GuildText) {
+            return ui.fail(interaction, "Selecione um canal de texto deste servidor.", "Canal inválido");
+        }
+        setGlobalTranslateDraft(interaction, { channelId: channel.id });
+        return interaction.update(await ConfigPanelManager.build(
+            interaction,
+            "global_translate_add",
+            getGlobalTranslateDraft(interaction)
+        ));
+    }
+
+    if (action === "add_languages") {
+        setGlobalTranslateDraft(interaction, { languages: interaction.values });
+        return interaction.update(await ConfigPanelManager.build(
+            interaction,
+            "global_translate_add",
+            getGlobalTranslateDraft(interaction)
+        ));
+    }
+
+    if (action === "save") {
+        const draft = getGlobalTranslateDraft(interaction);
+        if (!draft.channelId || !Array.isArray(draft.languages) || draft.languages.length !== 2) {
+            return ui.caution(interaction, "Escolha um canal e exatamente dois idiomas antes de salvar.", "Configuração incompleta");
+        }
+
+        try {
+            const result = await GlobalTranslateRepository.add({
+                guildId,
+                channelId: draft.channelId,
+                language1: draft.languages[0],
+                language2: draft.languages[1]
+            });
+            if (!result.changes) {
+                return ui.caution(interaction, "Esse canal já está configurado. Selecione-o na lista para editar.", "Canal já configurado");
+            }
+        } catch (error) {
+            return ui.fail(interaction, error.message, "Idiomas inválidos");
+        }
+
+        globalTranslateDrafts.delete(globalTranslateDraftKey(interaction));
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate"));
+    }
+
+    if (action === "edit") {
+        return interaction.update(await ConfigPanelManager.build(
+            interaction,
+            "global_translate_edit",
+            interaction.values[0]
+        ));
+    }
+
+    if (action === "languages") {
+        const channelId = parameter;
+        if (interaction.values.length !== 2) {
+            return ui.caution(interaction, "Selecione exatamente dois idiomas.", "Idiomas inválidos");
+        }
+        try {
+            await GlobalTranslateRepository.setLanguages(
+                guildId,
+                channelId,
+                interaction.values[0],
+                interaction.values[1]
+            );
+        } catch (error) {
+            return ui.fail(interaction, error.message, "Idiomas inválidos");
+        }
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate_edit", channelId));
+    }
+
+    if (action === "toggle" || action === "remove") {
+        const channelId = parameter;
+        if (action === "remove") {
+            await GlobalTranslateRepository.remove(guildId, channelId);
+            return interaction.update(await ConfigPanelManager.build(interaction, "global_translate"));
+        }
+
+        const config = await GlobalTranslateRepository.get(guildId, channelId);
+        if (!config) return interaction.update(await ConfigPanelManager.build(interaction, "global_translate"));
+        await GlobalTranslateRepository.setEnabled(guildId, channelId, !config.enabled);
+        return interaction.update(await ConfigPanelManager.build(interaction, "global_translate_edit", channelId));
+    }
+}
 
 function denied(interaction) {
     return ui.caution(interaction, "Você precisa da permissão **Gerenciar Servidor** para usar este painel.", "Sem permissão");
@@ -521,6 +655,10 @@ async function execute(interaction) {
     if (id === "config_category") {
         const category = interaction.values[0];
         return interaction.update(await ConfigPanelManager.build(interaction, category));
+    }
+
+    if (id.startsWith("config_global_translate:")) {
+        return handleGlobalTranslate(interaction);
     }
 
     if (id === "config_selfrole_remove") {

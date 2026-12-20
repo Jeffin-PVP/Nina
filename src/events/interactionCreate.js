@@ -231,6 +231,9 @@ module.exports = {
                 if (interaction.customId.startsWith("config_channel:")) {
                     return configPanel.execute(interaction);
                 }
+                if (interaction.customId.startsWith("config_global_translate:")) {
+                    return configPanel.execute(interaction);
+                }
 
                 return embedChannel.execute(interaction);
 

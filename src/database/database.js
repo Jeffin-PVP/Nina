@@ -792,6 +792,14 @@ const statements = [
         period TEXT NOT NULL,
         count INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (guild_id, key, period)
+    )`,
+    `CREATE TABLE IF NOT EXISTS global_translate_channels (
+        guild_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        language_1 TEXT NOT NULL,
+        language_2 TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        PRIMARY KEY (guild_id, channel_id)
     )`
 ];
 

@@ -40,6 +40,8 @@ const VerificationManager = require("./VerificationManager");
 const AccountFilterManager = require("./AccountFilterManager");
 const WeeklyReportManager = require("./WeeklyReportManager");
 const { CATEGORIES } = require("./LogCategories");
+const GlobalTranslateRepository = require("../database/repositories/GlobalTranslateRepository");
+const GroqTranslationService = require("../services/GroqTranslationService");
 
 /*
 =========================
@@ -72,6 +74,7 @@ const CATEGORY_OPTIONS = [
     { value: "verification", label: "Verificação", description: "Libera o servidor só após o membro confirmar", emoji: E("ui_check") },
     { value: "accountfilter", label: "Contas novas", description: "Filtro de contas recém-criadas", emoji: E("ui_block") },
     { value: "weeklyreport", label: "Relatório semanal", description: "Resumo automático de atividade e moderação", emoji: E("ui_date") },
+    { value: "global_translate", label: "Global Translate", description: "Tradução automática por canal", emoji: "🌎" },
     { value: "backup", label: "Backup", description: "Salvar e restaurar cargos e canais", emoji: E("pasta") }
 ];
 
@@ -173,7 +176,7 @@ const roleMention = id => id ? `<@&${id}>` : NOT_SET;
 
 async function buildHome(interaction) {
     const guildId = interaction.guild.id;
-    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups] = await Promise.all([
+    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups, globalTranslate] = await Promise.all([
         GuildRepository.getSettings(guildId),
         AutomodRepository.get(guildId),
         WelcomeRepository.get(guildId),
@@ -188,7 +191,8 @@ async function buildHome(interaction) {
         ServerToolsRepository.getConfig(VerificationManager.TABLE, guildId),
         ServerToolsRepository.getConfig(AccountFilterManager.TABLE, guildId),
         ServerToolsRepository.getConfig(WeeklyReportManager.TABLE, guildId),
-        ServerToolsRepository.listBackups(guildId)
+        ServerToolsRepository.listBackups(guildId),
+        GlobalTranslateRepository.list(guildId)
     ]);
 
     const groups = [
@@ -213,6 +217,7 @@ async function buildHome(interaction) {
             ["TempVoice", tempvoice.enabled],
             ["TempChat", tempchat.enabled],
             ["Gravação de calls", voicerec.enabled],
+            ["Global Translate", globalTranslate.some(channel => channel.enabled)],
             ["Relatório semanal", weeklyReport.enabled],
             ["Backup", backups.length > 0]
         ]]
@@ -1213,7 +1218,134 @@ async function buildAi(interaction) {
     return finish(container);
 }
 
-async function build(interaction, category) {
+const globalTranslateLanguageOptions = selected => {
+    const selectedCodes = new Set(selected || []);
+    return GroqTranslationService.LANGUAGES.map(language => ({
+        label: language.name,
+        value: language.code,
+        description: language.code,
+        emoji: language.flag,
+        default: selectedCodes.has(language.code)
+    }));
+};
+
+async function buildGlobalTranslate(interaction, page = 0) {
+    const channels = await GlobalTranslateRepository.list(interaction.guild.id);
+    const pageSize = 25;
+    const pageCount = Math.max(1, Math.ceil(channels.length / pageSize));
+    const currentPage = Math.min(Math.max(0, page), pageCount - 1);
+    const pageChannels = channels.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+    const container = card(ui.COLORS.info);
+
+    addHeader(container, "🌎", "Global Translate", "Traduza mensagens automaticamente em canais configurados.");
+    addText(container, GroqTranslationService.isConfigured()
+        ? `Provedor: **Groq** · Chave configurada. Mensagens elegíveis são enviadas à Groq para detecção e tradução.`
+        : `Provedor: **Groq** · Configure \`${GroqTranslationService.API_KEY_ENV}\` no ambiente do bot.`);
+
+    if (channels.length) {
+        addText(container, `**Canais configurados (${channels.length})** · Página ${currentPage + 1}/${pageCount}`);
+        addText(container, pageChannels.map(config => {
+            const channel = interaction.guild.channels.cache.get(config.channel_id);
+            const language1 = GroqTranslationService.getLanguage(config.language_1);
+            const language2 = GroqTranslationService.getLanguage(config.language_2);
+            const pair = language1 && language2
+                ? `${language1.flag} ${language1.name} ↔ ${language2.flag} ${language2.name}`
+                : `${config.language_1} ↔ ${config.language_2}`;
+            return `${config.enabled ? "🟢" : "⚪"} ${channel ? `<#${channel.id}>` : `Canal ${config.channel_id}`} · ${pair} · ${config.enabled ? "Ativo" : "Desativado"}`;
+        }).join("\n"));
+
+        addRow(container, new StringSelectMenuBuilder()
+            .setCustomId("config_global_translate:edit")
+            .setPlaceholder("Editar um canal configurado")
+            .addOptions(pageChannels.map(config => {
+                const channel = interaction.guild.channels.cache.get(config.channel_id);
+                const language1 = GroqTranslationService.getLanguage(config.language_1);
+                const language2 = GroqTranslationService.getLanguage(config.language_2);
+                return {
+                    label: (channel?.name || config.channel_id).slice(0, 100),
+                    value: config.channel_id,
+                    description: `${config.enabled ? "Ativo" : "Desativado"} · ${language1?.name || config.language_1} ↔ ${language2?.name || config.language_2}`.slice(0, 100)
+                };
+            })));
+    } else {
+        addText(container, "Nenhum canal configurado. Adicione um canal para começar.");
+    }
+
+    const actions = [
+        actionButton("config_global_translate:add", "Adicionar canal", "🌎", ButtonStyle.Primary)
+    ];
+    if (currentPage > 0) {
+        actions.push(actionButton(`config_global_translate:page:${currentPage - 1}`, "Anterior", "⬅️"));
+    }
+    if (currentPage + 1 < pageCount) {
+        actions.push(actionButton(`config_global_translate:page:${currentPage + 1}`, "Próxima", "➡️"));
+    }
+
+    addNav(container, actions);
+    return finish(container);
+}
+
+function buildGlobalTranslateAdd(interaction, draft = {}) {
+    const container = card(ui.COLORS.info);
+    addHeader(container, "🌎", "Adicionar canal", "Escolha o canal e exatamente dois idiomas.");
+    addRow(container, channelSelect(
+        "config_global_translate:add_channel",
+        "Selecionar canal de texto",
+        ChannelType.GuildText
+    ));
+
+    const selectedChannel = draft.channelId
+        ? interaction.guild.channels.cache.get(draft.channelId)
+        : null;
+    addText(container, `**Canal**\n${selectedChannel ? `<#${selectedChannel.id}>` : NOT_SET}`);
+    addRow(container, new StringSelectMenuBuilder()
+        .setCustomId("config_global_translate:add_languages")
+        .setPlaceholder("Selecione exatamente dois idiomas")
+        .setMinValues(2)
+        .setMaxValues(2)
+        .addOptions(globalTranslateLanguageOptions(draft.languages)));
+
+    addText(container, "-# As mensagens nos idiomas escolhidos serão traduzidas para o outro idioma.");
+    addNav(container, [
+        actionButton("config_global_translate:save", "Salvar canal", "💾", ButtonStyle.Success),
+        actionButton("config_global_translate:overview", "Lista de canais", "🌎")
+    ]);
+    return finish(container);
+}
+
+async function buildGlobalTranslateEdit(interaction, channelId) {
+    const config = await GlobalTranslateRepository.get(interaction.guild.id, channelId);
+    if (!config) return buildGlobalTranslate(interaction);
+
+    const channel = interaction.guild.channels.cache.get(config.channel_id);
+    const language1 = GroqTranslationService.getLanguage(config.language_1);
+    const language2 = GroqTranslationService.getLanguage(config.language_2);
+    const container = card(config.enabled ? ui.COLORS.success : ui.COLORS.neutral);
+
+    addHeader(container, "🌎", "Configurar canal", channel ? `Canal: #${channel.name}` : `Canal: ${channelId}`);
+    addText(container, `**Idiomas**\n${language1?.flag || ""} ${language1?.name || config.language_1} ↔ ${language2?.flag || ""} ${language2?.name || config.language_2}`);
+    addRow(container, new StringSelectMenuBuilder()
+        .setCustomId(`config_global_translate:languages:${channelId}`)
+        .setPlaceholder("Editar os dois idiomas")
+        .setMinValues(2)
+        .setMaxValues(2)
+        .addOptions(globalTranslateLanguageOptions([config.language_1, config.language_2])));
+
+    addToggle(container, {
+        id: `config_global_translate:toggle:${channelId}`,
+        title: "Traduções neste canal",
+        description: config.enabled ? "Mensagens elegíveis são traduzidas." : "As mensagens não são traduzidas.",
+        enabled: !!config.enabled
+    });
+
+    addNav(container, [
+        actionButton(`config_global_translate:remove:${channelId}`, "Remover canal", "🗑️", ButtonStyle.Danger),
+        actionButton("config_global_translate:overview", "Lista de canais", "🌎")
+    ]);
+    return finish(container);
+}
+
+async function build(interaction, category, context = null) {
     switch (category) {
         case "general": return buildGeneral(interaction);
         case "automod": return buildAutomod(interaction);
@@ -1235,6 +1367,9 @@ async function build(interaction, category) {
         case "verification": return buildVerification(interaction);
         case "accountfilter": return buildAccountFilter(interaction);
         case "weeklyreport": return buildWeeklyReport(interaction);
+        case "global_translate": return buildGlobalTranslate(interaction, Number(context) || 0);
+        case "global_translate_add": return buildGlobalTranslateAdd(interaction, context || {});
+        case "global_translate_edit": return buildGlobalTranslateEdit(interaction, context);
         case "backup": return buildBackup(interaction);
         default: return buildHome(interaction);
     }

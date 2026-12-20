@@ -9,6 +9,7 @@ const SecurityManager = require("../managers/SecurityManager");
 const AnalyticsRepository = require("../database/repositories/AnalyticsRepository");
 const AfkManager = require("../managers/AfkManager");
 const TicketAI = require("../ai/TicketAI");
+const GlobalTranslateManager = require("../managers/GlobalTranslateManager");
 
 module.exports = {
 
@@ -41,6 +42,10 @@ module.exports = {
         });
 
         if (tratadaPeloAutomod) return;
+
+        GlobalTranslateManager.handleMessage(message).catch(error => {
+            console.error("[Global Translate] Falha ao verificar a configuração do canal:", error);
+        });
 
         // Analytics: guarda somente contagens agregadas, nunca o conteúdo da mensagem.
         await AnalyticsRepository.recordMessage({
