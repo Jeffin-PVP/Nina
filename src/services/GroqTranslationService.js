@@ -1,6 +1,6 @@
 const Groq = require("groq-sdk");
 
-const API_KEY_ENV = "TRANSLATE_GROQ-API_KEY";
+const API_KEY_ENV = "TRANSLATE_GROQ_API_KEY";
 const MODEL = "openai/gpt-oss-120b";
 
 const LANGUAGES = Object.freeze([
