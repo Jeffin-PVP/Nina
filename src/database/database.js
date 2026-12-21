@@ -255,6 +255,9 @@ const statements = [
         status TEXT NOT NULL DEFAULT 'open',
         claimed_by TEXT NULL,
         rating INTEGER NULL,
+        ticket_translate_enabled INTEGER NOT NULL DEFAULT 0,
+        ticket_translate_language_1 TEXT NULL,
+        ticket_translate_language_2 TEXT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         closed_at TEXT NULL,
         closed_by TEXT NULL,
@@ -887,6 +890,7 @@ function migrateTicketSchema() {
         ["ai_enabled", "INTEGER NOT NULL DEFAULT 0"],
         ["ai_auto_reply", "INTEGER NOT NULL DEFAULT 1"],
         ["ai_summary", "INTEGER NOT NULL DEFAULT 1"],
+        ["ticket_translate_enabled", "INTEGER NOT NULL DEFAULT 0"],
         ["ai_instructions", "TEXT NULL"]
     ];
     for (const [name, definition] of migrations) {
@@ -903,6 +907,15 @@ function migrateTicketSchema() {
     }
     if (!ticketColumns.has("ai_replies")) {
         db.exec("ALTER TABLE tickets ADD COLUMN ai_replies INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!ticketColumns.has("ticket_translate_enabled")) {
+        db.exec("ALTER TABLE tickets ADD COLUMN ticket_translate_enabled INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!ticketColumns.has("ticket_translate_language_1")) {
+        db.exec("ALTER TABLE tickets ADD COLUMN ticket_translate_language_1 TEXT NULL");
+    }
+    if (!ticketColumns.has("ticket_translate_language_2")) {
+        db.exec("ALTER TABLE tickets ADD COLUMN ticket_translate_language_2 TEXT NULL");
     }
 }
 

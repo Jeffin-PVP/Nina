@@ -1,4 +1,5 @@
 const database = require("../database");
+const { validateLanguagePair, normalizeLanguageCode } = require("../../services/GroqTranslationService");
 
 class TicketRepository {
 
@@ -323,6 +324,25 @@ class TicketRepository {
             [active ? 1 : 0, threadId]
         );
 
+    }
+
+    static async setTranslationLanguages(threadId, language1, language2) {
+        validateLanguagePair(language1, language2);
+        await database.run(
+            `UPDATE tickets
+             SET ticket_translate_enabled = 1,
+                 ticket_translate_language_1 = ?,
+                 ticket_translate_language_2 = ?
+             WHERE thread_id = ?`,
+            [normalizeLanguageCode(language1), normalizeLanguageCode(language2), threadId]
+        );
+    }
+
+    static async disableTranslation(threadId) {
+        await database.run(
+            `UPDATE tickets SET ticket_translate_enabled = 0 WHERE thread_id = ?`,
+            [threadId]
+        );
     }
 
     static async bumpAiReplies(threadId) {

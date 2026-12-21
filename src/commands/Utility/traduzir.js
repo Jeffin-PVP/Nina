@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const GroqTranslationService = require("../../services/GroqTranslationService");
+const AiProviderManager = require("../../ai/AiProviderManager");
 
 const MAX_DISCORD_MESSAGE_LENGTH = 2000;
 
@@ -76,9 +77,12 @@ function createTranslationCommand(commandName, privateReply = false) {
                 });
             }
 
-            if (!GroqTranslationService.isConfigured()) {
+            const apiAvailable = interaction.guildId
+                ? await AiProviderManager.isAvailable(interaction.guildId, "translation")
+                : GroqTranslationService.isConfigured();
+            if (!apiAvailable) {
                 return interaction.reply({
-                    content: `O serviço de tradução está indisponível. Configure \`${GroqTranslationService.API_KEY_ENV}\` no ambiente do bot.`,
+                    content: "O serviço de tradução está indisponível. Ative a IA do servidor e configure uma API em `/config` → Inteligência Artificial.",
                     ephemeral: true
                 });
             }
@@ -90,7 +94,11 @@ function createTranslationCommand(commandName, privateReply = false) {
                 result = await GroqTranslationService.translateToLanguage(
                     text,
                     targetCode,
-                    { maxTokens: 4096 }
+                    {
+                        maxTokens: 4096,
+                        guildId: interaction.guildId,
+                        feature: "translation"
+                    }
                 );
             } catch (error) {
                 console.error(`[${commandName}] Falha para ${interaction.user.id}:`, error.message);

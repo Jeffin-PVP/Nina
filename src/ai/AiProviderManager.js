@@ -25,6 +25,8 @@ Defina AI_KEYS_SECRET no .env (sem ele usa CLIENT_SECRET / TOKEN como base).
 const FEATURES = {
     chat: { label: "Conversar", description: "Menção à Nina e /ia", env: "GROQ_API_KEY" },
     tickets: { label: "Tickets", description: "Atendimento e resumo dos tickets", env: "GROQ_API_KEY" },
+    translation: { label: "Tradução", description: "Comando /traduzir e Global Translate", env: "TRANSLATE_GROQ_API_KEY" },
+    ticket_translation: { label: "Tradução nos tickets", description: "Tradução automática das mensagens nos tickets", env: "TICKET_TRANSLATE_GROQ_API_KEY" },
     antiscam: { label: "Anti-Scam", description: "Análise de imagens (precisa de modelo com visão)", env: "ANTISCAM_GROQ_API_KEY" },
     security: { label: "Security Center", description: "Análise contextual do TopicGuard", env: "GROQ_API_KEY" },
     embed: { label: "Embeds com IA", description: "Gerador de embeds", env: "EMBED_GROQ_API_KEY" },

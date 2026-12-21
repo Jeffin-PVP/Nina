@@ -2,10 +2,13 @@ const {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
+    StringSelectMenuBuilder,
     MessageFlags
 } = require("discord.js");
 const TicketRepository = require("../../database/repositories/TicketRepository");
 const TicketManager = require("../../managers/TicketManager");
+const GroqTranslationService = require("../../services/GroqTranslationService");
+const AiProviderManager = require("../../ai/AiProviderManager");
 const LogManager = require("../../managers/LogManager");
 const LogTypes = require("../../managers/LogTypes");
 const ui = require("../../utils/ui");
@@ -18,13 +21,19 @@ const opening = new Set();
 
 const userTarget = id => ({ id, tag: `<@${id}>`, username: `<@${id}>` });
 
-function ticketActionRow(state) {
+function ticketActionRow(state, translationAvailable = false) {
     const row = new ActionRowBuilder();
     if (state === "open") {
         row.addComponents(
             new ButtonBuilder().setCustomId("ticket_claim").setLabel("Assumir").setEmoji(component("shield")).setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId("ticket_close").setLabel("Fechar").setEmoji(component("lock")).setStyle(ButtonStyle.Danger)
         );
+        if (translationAvailable) {
+            row.addComponents(
+                new ButtonBuilder().setCustomId("ticket_translate_setup").setLabel("Idiomas").setEmoji("🌐").setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId("ticket_translate_disable").setLabel("Parar tradução").setStyle(ButtonStyle.Secondary)
+            );
+        }
     } else {
         row.addComponents(
             new ButtonBuilder().setCustomId("ticket_reopen").setLabel("Reabrir").setEmoji(component("unlock")).setStyle(ButtonStyle.Success),
@@ -32,6 +41,18 @@ function ticketActionRow(state) {
         );
     }
     return row;
+}
+
+async function getTranslatableTicket(interaction) {
+    const ticket = await TicketRepository.getByThread(interaction.channel.id);
+    if (!ticket) return { error: "Este canal não é um ticket." };
+    const config = await TicketRepository.getConfig(interaction.guild.id);
+    if (!config.ticket_translate_enabled) return { error: "A administração deste servidor desativou a tradução nos tickets." };
+    if (ticket.status !== "open") return { error: "A tradução só pode ser configurada em tickets abertos." };
+    if (ticket.user_id !== interaction.user.id && !isStaff(interaction.member, config)) {
+        return { error: "Só quem abriu o ticket ou a equipe de suporte pode configurar a tradução." };
+    }
+    return { ticket, config };
 }
 
 // Fechamento compartilhado entre o botão e o comando /ticket fechar. O chamador já validou permissões.
@@ -74,6 +95,81 @@ module.exports = {
         if (!interaction.customId.startsWith("ticket_")) return;
 
         const { customId, guild } = interaction;
+
+        if (customId === "ticket_translate_setup") {
+            const result = await getTranslatableTicket(interaction);
+            if (result.error) return ui.caution(interaction, result.error, "Tradução nos tickets");
+            if (!(await AiProviderManager.isAvailable(guild.id, "ticket_translation"))) {
+                return ui.caution(
+                    interaction,
+                    "A IA do servidor está desativada ou não há uma API de tradução nos tickets disponível em `/config` → Inteligência Artificial.",
+                    "API indisponível"
+                );
+            }
+
+            const selector = new StringSelectMenuBuilder()
+                .setCustomId("ticket_translate_languages")
+                .setPlaceholder("Selecione exatamente dois idiomas")
+                .setMinValues(2)
+                .setMaxValues(2)
+                .addOptions(GroqTranslationService.LANGUAGES.map(language => ({
+                    label: language.name,
+                    value: language.code,
+                    description: language.code
+                })));
+            return interaction.reply({
+                content: "Escolha os dois idiomas que serão traduzidos automaticamente neste ticket. As mensagens serão enviadas ao provedor de IA configurado pelo servidor.",
+                components: [new ActionRowBuilder().addComponents(selector)],
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (customId === "ticket_translate_languages") {
+            const result = await getTranslatableTicket(interaction);
+            if (result.error) {
+                return interaction.update({ content: result.error, components: [] });
+            }
+            if (!(await AiProviderManager.isAvailable(guild.id, "ticket_translation"))) {
+                return interaction.update({
+                    content: "A IA do servidor está desativada ou não há uma API de tradução nos tickets disponível.",
+                    components: []
+                });
+            }
+
+            try {
+                await TicketRepository.setTranslationLanguages(
+                    interaction.channel.id,
+                    interaction.values[0],
+                    interaction.values[1]
+                );
+            } catch (error) {
+                return interaction.update({
+                    content: error.message || "Não consegui salvar esse par de idiomas.",
+                    components: []
+                });
+            }
+
+            const source = GroqTranslationService.getLanguage(interaction.values[0]);
+            const target = GroqTranslationService.getLanguage(interaction.values[1]);
+            return interaction.update({
+                content: `Tradução ativada neste ticket: **${source.name} ↔ ${target.name}**. As mensagens originais serão mantidas.`,
+                components: []
+            });
+        }
+
+        if (customId === "ticket_translate_disable") {
+            const ticket = await TicketRepository.getByThread(interaction.channel.id);
+            if (!ticket) return ui.caution(interaction, "Este canal não é um ticket.", "Ticket");
+            const config = await TicketRepository.getConfig(guild.id);
+            if (ticket.user_id !== interaction.user.id && !isStaff(interaction.member, config)) {
+                return ui.caution(interaction, "Só quem abriu o ticket ou a equipe de suporte pode desativar a tradução.", "Sem permissão");
+            }
+            await TicketRepository.disableTranslation(interaction.channel.id);
+            return ui.respond(interaction, {
+                content: "A tradução automática foi desativada neste ticket.",
+                allowedMentions: { parse: [] }
+            }, { ephemeral: true });
+        }
 
         /* ABRIR TICKET */
         if (customId === "ticket_open" || customId === "ticket_open_select") {
@@ -137,7 +233,7 @@ module.exports = {
             await ticketChannel.send({
                 content: config.support_role_id ? `<@&${config.support_role_id}>` : undefined,
                 embeds: [welcomeEmbed],
-                components: [ticketActionRow("open")],
+                components: [ticketActionRow("open", !!config.ticket_translate_enabled)],
                 allowedMentions: { roles: config.support_role_id ? [config.support_role_id] : [] }
             });
 
@@ -229,7 +325,7 @@ module.exports = {
                 title: `Ticket #${paddedNumber} reaberto`,
                 description: `Reaberto por ${interaction.user}.`,
                 source: interaction
-            }), { components: [ticketActionRow("open")] });
+            }), { components: [ticketActionRow("open", !!config.ticket_translate_enabled)] });
         }
 
         /* DELETAR TICKET */

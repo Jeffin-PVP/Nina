@@ -64,7 +64,12 @@ async function execute(interaction) {
 
     /* ---------- IA dos tickets ---------- */
     if (id.startsWith("config_ai:t_") && id !== "config_ai:t_instructions") {
-        const field = { "config_ai:t_enabled": "ai_enabled", "config_ai:t_reply": "ai_auto_reply", "config_ai:t_summary": "ai_summary" }[id];
+        const field = {
+            "config_ai:t_enabled": "ai_enabled",
+            "config_ai:t_reply": "ai_auto_reply",
+            "config_ai:t_summary": "ai_summary",
+            "config_ai:t_translate": "ticket_translate_enabled"
+        }[id];
         if (!field) return;
         const config = await TicketRepository.getConfig(guildId);
         await TicketRepository.setConfig(guildId, { [field]: config[field] ? 0 : 1 });

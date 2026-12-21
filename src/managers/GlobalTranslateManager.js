@@ -1,6 +1,8 @@
 const { EmbedBuilder } = require("discord.js");
 const GlobalTranslateRepository = require("../database/repositories/GlobalTranslateRepository");
 const GuildRepository = require("../database/repositories/GuildRepository");
+const TicketRepository = require("../database/repositories/TicketRepository");
+const AiProviderManager = require("../ai/AiProviderManager");
 const GroqTranslationService = require("../services/GroqTranslationService");
 
 const MAX_ACTIVE_TRANSLATIONS = 2;
@@ -81,11 +83,13 @@ function rememberMessage(messageId) {
 async function translateAndSend(message) {
     const currentConfig = await GlobalTranslateRepository.get(message.guild.id, message.channelId);
     if (!currentConfig || !currentConfig.enabled) return;
+    if (await TicketRepository.getByThread(message.channelId)) return;
 
     const translation = await GroqTranslationService.translateForPair(
         message.content,
         currentConfig.language_1,
-        currentConfig.language_2
+        currentConfig.language_2,
+        { guildId: message.guild.id, feature: "translation" }
     );
     if (!translation) return;
 
@@ -126,13 +130,14 @@ async function handleMessage(message) {
 
     const config = await GlobalTranslateRepository.get(message.guild.id, message.channelId);
     if (!config || !config.enabled) return;
+    if (await TicketRepository.getByThread(message.channelId)) return;
 
     const prefix = await GuildRepository.getPrefix(message.guild.id);
     if (prefix && message.content.trimStart().startsWith(prefix)) return;
 
-    if (!GroqTranslationService.isConfigured()) {
+    if (!(await AiProviderManager.isAvailable(message.guild.id, "translation"))) {
         if (!warnedMissingApiKey) {
-            console.error(`[Global Translate] Defina ${GroqTranslationService.API_KEY_ENV} para ativar as traduções.`);
+            console.error("[Global Translate] A função de tradução não tem uma API disponível ou a IA está desativada neste servidor.");
             warnedMissingApiKey = true;
         }
         return;

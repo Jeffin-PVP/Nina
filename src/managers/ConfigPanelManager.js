@@ -520,13 +520,14 @@ async function buildTickets(interaction) {
             { label: "Botão", value: "button", default: panelTrigger === "button" },
             { label: "Menu suspenso", value: "menu", default: panelTrigger === "menu" }
         ]));
-    addSep(container);
     addRow(container,
         toggleButton("config_ai:t_enabled", !!c.ai_enabled, "IA"),
         toggleButton("config_ai:t_reply", !!c.ai_auto_reply, "Auto reply"),
-        toggleButton("config_ai:t_summary", !!c.ai_summary, "Resumo")
+        toggleButton("config_ai:t_summary", !!c.ai_summary, "Resumo"),
+        toggleButton("config_ai:t_translate", !!c.ticket_translate_enabled, "Tradução")
     );
     addText(container, `**IA nos tickets** · Atendimento até a equipe assumir.\n**Instruções**\n${c.ai_instructions ? ui.clip(c.ai_instructions, 300) : "*nenhuma — a IA usa só o FAQ (/ia faq)*"}`);
+    addText(container, "**Tradução nos tickets** · Permite que participantes escolham dois idiomas pelo botão no ticket. Requer uma API disponível para Tradução nos tickets e a IA do servidor ativada.");
 
     addRow(container, actionButton("config_ai:t_instructions", "Instruções da IA", E("ui_bot")));
     addNav(container, [
@@ -1231,6 +1232,7 @@ const globalTranslateLanguageOptions = selected => {
 
 async function buildGlobalTranslate(interaction, page = 0) {
     const channels = await GlobalTranslateRepository.list(interaction.guild.id);
+    const translationAvailable = await AiProviderManager.isAvailable(interaction.guild.id, "translation");
     const pageSize = 25;
     const pageCount = Math.max(1, Math.ceil(channels.length / pageSize));
     const currentPage = Math.min(Math.max(0, page), pageCount - 1);
@@ -1238,9 +1240,9 @@ async function buildGlobalTranslate(interaction, page = 0) {
     const container = card(ui.COLORS.info);
 
     addHeader(container, "🌎", "Global Translate", "Traduza mensagens automaticamente em canais configurados.");
-    addText(container, GroqTranslationService.isConfigured()
-        ? `Provedor: **Groq** · Chave configurada. Mensagens elegíveis são enviadas à Groq para detecção e tradução.`
-        : `Provedor: **Groq** · Configure \`${GroqTranslationService.API_KEY_ENV}\` no ambiente do bot.`);
+    addText(container, translationAvailable
+        ? "API de tradução disponível para este servidor. Mensagens elegíveis são enviadas ao provedor configurado."
+        : "API de tradução indisponível. Ative a IA do servidor e configure uma API em **Inteligência Artificial**.");
 
     if (channels.length) {
         addText(container, `**Canais configurados (${channels.length})** · Página ${currentPage + 1}/${pageCount}`);

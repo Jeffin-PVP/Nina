@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const GroqTranslationService = require("../src/services/GroqTranslationService");
 const GlobalTranslateRepository = require("../src/database/repositories/GlobalTranslateRepository");
+const TicketRepository = require("../src/database/repositories/TicketRepository");
+const AiProviderManager = require("../src/ai/AiProviderManager");
 const translateCommand = require("../src/commands/Utility/traduzir");
 const privateTranslateCommand = require("../src/commands/Utility/traducao");
 
@@ -104,6 +106,66 @@ test("traduz um texto para o idioma selecionado no comando", async () => {
     });
 });
 
+test("usa roteamento de API independente para tradução nos tickets", async () => {
+    const originalComplete = AiProviderManager.complete;
+    let call;
+    AiProviderManager.complete = async (guildId, feature, request) => {
+        call = { guildId, feature, request };
+        return {
+            choices: [{
+                message: {
+                    content: JSON.stringify({ language: "en", translation: "Olá" })
+                }
+            }]
+        };
+    };
+
+    try {
+        const result = await GroqTranslationService.translateForPair(
+            "Hello",
+            "en",
+            "pt-BR",
+            { guildId: "99999999999999076", feature: "ticket_translation" }
+        );
+        assert.equal(call.guildId, "99999999999999076");
+        assert.equal(call.feature, "ticket_translation");
+        assert.equal(call.request.model, GroqTranslationService.MODEL);
+        assert.equal(result.translatedText, "Olá");
+    } finally {
+        AiProviderManager.complete = originalComplete;
+    }
+});
+
+test("salva o par de idiomas por ticket e permite desativá-lo", async () => {
+    const ticketChannelId = "99999999999999077";
+    await TicketRepository.createTicket({
+        guildId: "99999999999999078",
+        number: 947,
+        threadId: ticketChannelId,
+        parentChannelId: "99999999999999079",
+        userId: "99999999999999080"
+    });
+
+    try {
+        await TicketRepository.setTranslationLanguages(ticketChannelId, "EN-US", "pt");
+        let ticket = await TicketRepository.getByThread(ticketChannelId);
+        assert.equal(ticket.ticket_translate_enabled, 1);
+        assert.equal(ticket.ticket_translate_language_1, "en");
+        assert.equal(ticket.ticket_translate_language_2, "pt-BR");
+
+        await TicketRepository.disableTranslation(ticketChannelId);
+        ticket = await TicketRepository.getByThread(ticketChannelId);
+        assert.equal(ticket.ticket_translate_enabled, 0);
+    } finally {
+        await TicketRepository.remove(ticketChannelId);
+    }
+});
+
+test("declara rotas independentes e variáveis padrão para ambas as traduções", () => {
+    assert.equal(AiProviderManager.FEATURES.translation.env, "TRANSLATE_GROQ_API_KEY");
+    assert.equal(AiProviderManager.FEATURES.ticket_translation.env, "TICKET_TRANSLATE_GROQ_API_KEY");
+});
+
 test("a resposta do comando oferece os idiomas suportados e é /traduzir", () => {
     const command = translateCommand.data.toJSON();
     assert.equal(command.name, "traduzir");
@@ -117,10 +179,10 @@ test("/tradução é um comando separado com nome localizado", () => {
 });
 
 test("responde com texto simples e sem menções ativadas", async () => {
-    const originalIsConfigured = GroqTranslationService.isConfigured;
+    const originalIsAvailable = AiProviderManager.isAvailable;
     const originalTranslate = GroqTranslationService.translateToLanguage;
     let response;
-    GroqTranslationService.isConfigured = () => true;
+    AiProviderManager.isAvailable = async () => true;
     GroqTranslationService.translateToLanguage = async () => ({
         targetLanguage: "pt-BR",
         translatedText: "@everyone Hello!",
@@ -129,6 +191,7 @@ test("responde com texto simples e sem menções ativadas", async () => {
 
     try {
         await translateCommand.execute({
+            guildId: "99999999999999081",
             options: {
                 getString: name => name === "texto" ? "@everyone Hello!" : "pt-BR"
             },
@@ -144,18 +207,18 @@ test("responde com texto simples e sem menções ativadas", async () => {
         assert.equal(response.embeds, undefined);
         assert.deepEqual(response.allowedMentions, { parse: [] });
     } finally {
-        GroqTranslationService.isConfigured = originalIsConfigured;
+        AiProviderManager.isAvailable = originalIsAvailable;
         GroqTranslationService.translateToLanguage = originalTranslate;
     }
 });
 
 test("resposta de /tradução e suas continuações são privadas", async () => {
-    const originalIsConfigured = GroqTranslationService.isConfigured;
+    const originalIsAvailable = AiProviderManager.isAvailable;
     const originalTranslate = GroqTranslationService.translateToLanguage;
     let deferOptions;
     let response;
     const followUps = [];
-    GroqTranslationService.isConfigured = () => true;
+    AiProviderManager.isAvailable = async () => true;
     GroqTranslationService.translateToLanguage = async () => ({
         targetLanguage: "pt-BR",
         translatedText: "Olá! ".repeat(400),
@@ -164,6 +227,7 @@ test("resposta de /tradução e suas continuações são privadas", async () => 
 
     try {
         await privateTranslateCommand.execute({
+            guildId: "99999999999999082",
             options: {
                 getString: name => name === "texto" ? "Hello!" : "pt-BR"
             },
@@ -185,7 +249,7 @@ test("resposta de /tradução e suas continuações são privadas", async () => 
         assert.ok(followUps.length > 0);
         assert.ok(followUps.every(payload => payload.ephemeral === true));
     } finally {
-        GroqTranslationService.isConfigured = originalIsConfigured;
+        AiProviderManager.isAvailable = originalIsAvailable;
         GroqTranslationService.translateToLanguage = originalTranslate;
     }
 });

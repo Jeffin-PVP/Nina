@@ -1,4 +1,5 @@
 const Groq = require("groq-sdk");
+const AiProviderManager = require("../ai/AiProviderManager");
 
 const API_KEY_ENV = "TRANSLATE_GROQ_API_KEY";
 const MODEL = "openai/gpt-oss-120b";
@@ -76,14 +77,21 @@ function validateLanguagePair(language1, language2) {
 }
 
 async function completeJson(messages, options = {}) {
-    const client = getClient(options);
-    const response = await client.chat.completions.create({
+    const request = {
         model: options.model || MODEL,
         temperature: 0,
         max_tokens: options.maxTokens || 2048,
         response_format: { type: "json_object" },
         messages
-    });
+    };
+    let response;
+    if (options.client) {
+        response = await options.client.chat.completions.create(request);
+    } else if (options.guildId && options.feature) {
+        response = await AiProviderManager.complete(options.guildId, options.feature, request);
+    } else {
+        response = await getClient(options).chat.completions.create(request);
+    }
 
     const content = response.choices?.[0]?.message?.content;
     if (typeof content !== "string" || !content.trim()) {
