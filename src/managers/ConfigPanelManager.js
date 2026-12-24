@@ -22,8 +22,10 @@ const GuildRepository = require("../database/repositories/GuildRepository");
 const AutomodRepository = require("../database/repositories/AutomodRepository");
 const WelcomeRepository = require("../database/repositories/WelcomeRepository");
 const TicketRepository = require("../database/repositories/TicketRepository");
+const FormRepository = require("../database/repositories/FormRepository");
 const TicketManager = require("./TicketManager");
 const TicketPanelManager = require("./TicketPanelManager");
+const FormManager = require("./FormManager");
 const AiProviderManager = require("../ai/AiProviderManager");
 const AutoroleRepository = require("../database/repositories/AutoroleRepository");
 const ServerStatsRepository = require("../database/repositories/ServerStatsRepository");
@@ -62,6 +64,7 @@ const CATEGORY_OPTIONS = [
     { value: "security", label: "Security Center", description: "Assuntos proibidos e Honeypot", emoji: E("escudo") },
     { value: "welcome", label: "Boas-vindas", description: "Mensagem e canal de entrada", emoji: E("aceno") },
     { value: "tickets", label: "Tickets", description: "Suporte e atendimento (com IA)", emoji: E("ticket") },
+    { value: "forms", label: "Formulários", description: "Criar, configurar e publicar formulários", emoji: E("ui_title") },
     { value: "ai", label: "Inteligência Artificial", description: "Ligar/desligar a IA e usar a sua própria API", emoji: E("ui_bot") },
     { value: "logs", label: "Logs", description: "Registros e auditoria", emoji: E("logs") },
     { value: "autorole", label: "Autoroles", description: "Cargos automáticos e níveis", emoji: E("cargo") },
@@ -176,7 +179,7 @@ const roleMention = id => id ? `<@&${id}>` : NOT_SET;
 
 async function buildHome(interaction) {
     const guildId = interaction.guild.id;
-    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups, globalTranslate] = await Promise.all([
+    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups, globalTranslate, forms] = await Promise.all([
         GuildRepository.getSettings(guildId),
         AutomodRepository.get(guildId),
         WelcomeRepository.get(guildId),
@@ -192,7 +195,8 @@ async function buildHome(interaction) {
         ServerToolsRepository.getConfig(AccountFilterManager.TABLE, guildId),
         ServerToolsRepository.getConfig(WeeklyReportManager.TABLE, guildId),
         ServerToolsRepository.listBackups(guildId),
-        GlobalTranslateRepository.list(guildId)
+        GlobalTranslateRepository.list(guildId),
+        FormRepository.list(guildId)
     ]);
 
     const groups = [
@@ -209,6 +213,7 @@ async function buildHome(interaction) {
         [`${E("ui_users")} Comunidade`, [
             ["Boas-vindas", welcome.enabled],
             ["Tickets", TicketRepository.isConfigured(tickets)],
+            ["Formulários", forms.some(form => form.enabled)],
             ["Logs", !!settings.log_channel && !!settings.logs_enabled],
             ["Economia", settings.economy_enabled]
         ]],
@@ -535,6 +540,103 @@ async function buildTickets(interaction) {
         ...(panelTrigger === "menu" ? [actionButton("config_ticket:edit_options", "Editar opções", E("ui_settings"))] : []),
         actionButton("config_ticket:publish", "Publicar painel", E("ticket"), ButtonStyle.Primary)
     ]);
+    return finish(container);
+}
+
+async function buildForms(interaction, context = null) {
+    const guildId = interaction.guild.id;
+    const forms = await FormRepository.list(guildId);
+    const state = context && typeof context === "object"
+        ? context
+        : { formId: context };
+    const pageSize = 25;
+    const pageCount = Math.max(1, Math.ceil(forms.length / pageSize));
+    const page = Math.min(pageCount - 1, Math.max(0, Number(state.page) || 0));
+    const pageForms = forms.slice(page * pageSize, (page + 1) * pageSize);
+    const formId = Number(state.formId) || null;
+    const form = forms.find(item => item.id === formId) || null;
+    const container = card(form?.enabled ? ui.COLORS.success : ui.COLORS.brand);
+
+    addHeader(container, "ui_title", "Formulários", "Crie, configure e publique formulários sem sair do `/config`.");
+    addRow(container, actionButton("config_form:create", "Criar formulário", E("ui_plus"), ButtonStyle.Primary));
+
+    if (!forms.length) {
+        addText(container, "Nenhum formulário cadastrado. Crie o primeiro por aqui para configurar perguntas, canais e publicação.");
+    } else {
+        addText(container, `**Formulários do servidor** · Página ${page + 1}/${pageCount}\nSelecione um formulário para editar as perguntas, os canais ou o estado.`);
+        addRow(container, new StringSelectMenuBuilder()
+            .setCustomId(`config_form:select:${page}`)
+            .setPlaceholder("Selecionar formulário")
+            .addOptions(pageForms.map(item => ({
+                label: `#${item.id} · ${item.name}`.slice(0, 100),
+                value: String(item.id),
+                description: `${FormManager.getQuestions(item).length} pergunta(s) · ${item.enabled ? "Ativo" : "Pausado"}`,
+                default: item.id === formId
+            }))));
+        if (pageCount > 1) {
+            addRow(container,
+                actionButton(`config_form:page:${Math.max(0, page - 1)}`, "Anterior", E("ui_arrowl"), ButtonStyle.Secondary)
+                    .setDisabled(page === 0),
+                actionButton(`config_form:page:${Math.min(pageCount - 1, page + 1)}`, "Próxima", E("ui_arrowr"), ButtonStyle.Secondary)
+                    .setDisabled(page === pageCount - 1)
+            );
+        }
+    }
+
+    if (state.confirmDelete && form) {
+        addSep(container);
+        addText(container, `⚠️ **Excluir ${form.name}?**\nEssa ação também apaga permanentemente todas as respostas e notas desse formulário.`);
+        addRow(container,
+            actionButton(`config_form:delete_confirm:${form.id}:${page}`, "Excluir formulário", E("ui_trashcan"), ButtonStyle.Danger),
+            actionButton(`config_form:delete_cancel:${form.id}:${page}`, "Cancelar", E("ui_arrowl"), ButtonStyle.Secondary)
+        );
+    } else if (form) {
+        const questions = FormManager.getQuestions(form);
+        const publicChannel = interaction.guild.channels.cache.get(form.published_channel_id);
+        const reviewChannel = interaction.guild.channels.cache.get(form.review_channel_id);
+        const questionList = questions.length
+            ? questions.map((question, index) =>
+                `**${index + 1}. ${ui.clip(question.title, 80)}** · ${FormManager.typeLabel(question.type)} · ${question.required ? "obrigatória" : "opcional"}`
+            ).join("\n")
+            : "*Nenhuma pergunta cadastrada.*";
+
+        addSep(container);
+        addText(container,
+            `**#${form.id} · ${ui.clip(form.name, 80)}** · ${form.enabled ? "🟢 Ativo" : "⏸️ Pausado"}\n` +
+            `${form.description ? ui.clip(form.description, 400) : "*Sem descrição.*"}\n\n` +
+            `Canal público: ${publicChannel ? `<#${publicChannel.id}>` : NOT_SET}\n` +
+            `Canal de revisão: ${reviewChannel ? `<#${reviewChannel.id}>` : NOT_SET}\n` +
+            `Cargo de revisão: ${roleMention(form.review_role_id)}\n\n` +
+            `**Perguntas (${questions.length}/${FormManager.MAX_QUESTIONS})**\n${questionList}`
+        );
+        addRow(container,
+            toggleButton(`config_form:toggle:${form.id}:${page}`, !!form.enabled, "Respostas"),
+            actionButton(`config_form:edit:${form.id}:${page}`, "Editar dados", E("ui_title")),
+            actionButton(`config_form:add_question:${form.id}:${page}`, "Adicionar pergunta", E("ui_plus")),
+            actionButton(`config_form:publish:${form.id}:${page}`, "Publicar", E("ui_send"), ButtonStyle.Primary),
+            actionButton(`config_form:delete:${form.id}:${page}`, "Excluir", E("ui_trashcan"), ButtonStyle.Danger)
+        );
+        addRow(container, channelSelect(`config_channel:form_public:${form.id}:${page}`, "Canal público", ChannelType.GuildText, ChannelType.GuildAnnouncement));
+        addRow(container, channelSelect(`config_channel:form_review:${form.id}:${page}`, "Canal privado de revisão", ChannelType.GuildText, ChannelType.GuildAnnouncement));
+        addRow(container, new RoleSelectMenuBuilder()
+            .setCustomId(`config_role:form:${form.id}:${page}`)
+            .setPlaceholder("Cargo autorizado a revisar (opcional)")
+            .setMinValues(0)
+            .setMaxValues(1));
+        if (questions.length) {
+            addRow(container, new StringSelectMenuBuilder()
+                .setCustomId(`config_form:remove_question:${form.id}:${page}`)
+                .setPlaceholder("Selecione uma pergunta para remover")
+                .addOptions(questions.map((question, index) => ({
+                    label: `${index + 1}. ${question.title}`.slice(0, 100),
+                    value: String(index)
+                }))));
+        }
+    }
+
+    addNav(container, form ? [
+        actionButton(`config_form:list:${page}`, "Lista de formulários", E("ui_arrowl"))
+    ] : []);
     return finish(container);
 }
 
@@ -1356,6 +1458,7 @@ async function build(interaction, category, context = null) {
         case "honeypot": return buildHoneypot(interaction);
         case "welcome": return buildWelcome(interaction);
         case "tickets": return buildTickets(interaction);
+        case "forms": return buildForms(interaction, context);
         case "ai": return buildAi(interaction);
         case "logs": return buildLogs(interaction);
         case "autorole": return buildAutorole(interaction);

@@ -178,6 +178,13 @@ const commands = [
         description: "Agenda, lista e cancela anúncios do servidor."
     },
 
+    {
+        name: "/formulario",
+        category: "Comunidade",
+        icon: "📝",
+        description: "Cria e publica formulários; configure-os pelo painel /config."
+    },
+
 
     // =====================================================
     // UTILIDADE

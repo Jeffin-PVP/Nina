@@ -65,6 +65,7 @@ const VerificationManager = require("../managers/VerificationManager");
 const backupButtons = require("../interactions/backup/buttonHandler");
 const moderationConfirm = require("../interactions/moderation/confirmAction");
 const aiConfirm = require("../interactions/ai/confirmAction");
+const formInteractions = require("../interactions/forms/handler");
 
 module.exports = {
 
@@ -99,6 +100,10 @@ module.exports = {
             */
 
             if (interaction.isModalSubmit()) {
+
+                if (interaction.customId.startsWith("forms:")) {
+                    return formInteractions.handleModal(interaction);
+                }
 
                 if (interaction.customId.startsWith("config_submit:")) {
                     return configPanel.modal(interaction);
@@ -149,6 +154,10 @@ module.exports = {
             */
 
             if (interaction.isButton()) {
+
+                if (interaction.customId.startsWith("forms:")) {
+                    return formInteractions.handleButton(interaction);
+                }
 
                 if (interaction.customId.startsWith("config_")) {
                     return configPanel.execute(interaction);
@@ -265,6 +274,10 @@ module.exports = {
             }
 
             if (interaction.isStringSelectMenu()) {
+
+                if (interaction.customId.startsWith("forms:")) {
+                    return formInteractions.handleSelect(interaction);
+                }
 
                 if (interaction.customId.startsWith("ticket_")) {
                     return ticketButtons.execute(interaction);

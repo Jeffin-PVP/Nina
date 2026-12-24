@@ -7,6 +7,8 @@ const WelcomeRepository = require("../database/repositories/WelcomeRepository");
 const AutoroleRepository = require("../database/repositories/AutoroleRepository");
 const GiveawayRepository = require("../database/repositories/GiveawayRepository");
 const TicketRepository = require("../database/repositories/TicketRepository");
+const FormRepository = require("../database/repositories/FormRepository");
+const FormManager = require("../managers/FormManager");
 const AiProviderManager = require("../ai/AiProviderManager");
 const EconomyRepository = require("../database/repositories/EconomyRepository");
 const database = require("../database/database");
@@ -603,6 +605,9 @@ module.exports = (client) => {
         } catch (error) {
             return tratarValidacao(res, error);
         }
+        if (await FormRepository.getByName(guildId, name)) {
+            return res.status(409).json({ error: "Já existe um formulário com esse nome." });
+        }
         try {
             const message = await AutorolePanelManager.send(channel, roles, { title, description });
             return res.json({ messageId: message.id, channelId: channel.id });
@@ -784,6 +789,250 @@ module.exports = (client) => {
         try { campos = sanitizarTickets(req.body, req.painelGuild); } catch (error) { return tratarValidacao(res, error); }
         await TicketRepository.setConfig(req.params.guildId, campos);
         res.json({ config: await TicketRepository.getConfig(req.params.guildId) });
+    });
+
+    /*
+    =========================
+        FORMULÁRIOS
+    =========================
+    */
+
+    const formIdFromRequest = value => {
+        const id = Number(value);
+        if (!Number.isSafeInteger(id) || id < 1) throw new ErroValidacao("ID de formulário inválido.");
+        return id;
+    };
+
+    const textChannel = (guild, id) => {
+        const channel = guild.channels.cache.get(String(id || ""));
+        if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return null;
+        return channel;
+    };
+
+    router.get("/guilds/:guildId/forms", async (req, res) => {
+        const guildId = req.params.guildId;
+        const forms = await FormRepository.list(guildId);
+        const submissions = await FormRepository.listSubmissions(guildId, { limit: 50 });
+        const channels = req.painelGuild.channels.cache
+            .filter(channel => [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type))
+            .map(channel => ({ id: channel.id, name: channel.name }));
+        const roles = req.painelGuild.roles.cache
+            .filter(role => !role.managed && role.id !== guildId)
+            .map(role => ({ id: role.id, name: role.name }));
+        res.json({
+            forms: forms.map(form => ({ ...form, questions: FormManager.getQuestions(form) })),
+            submissions,
+            channels,
+            roles
+        });
+    });
+
+    router.post("/guilds/:guildId/forms", async (req, res) => {
+        const guildId = req.params.guildId;
+        let name;
+        let description;
+        try {
+            name = FormManager.validateFormName(req.body?.name);
+            description = texto("description", req.body?.description, 2000, { vazio: true });
+        } catch (error) {
+            return tratarValidacao(res, error);
+        }
+        try {
+            const form = await FormRepository.create({
+                guildId,
+                name,
+                description,
+                createdBy: req.painelSessao.user.id
+            });
+            return res.status(201).json({ form: { ...form, questions: [] } });
+        } catch (error) {
+            if (error?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+                return res.status(409).json({ error: "Já existe um formulário com esse nome." });
+            }
+            throw error;
+        }
+    });
+
+    router.put("/guilds/:guildId/forms/:formId", async (req, res) => {
+        const guildId = req.params.guildId;
+        let formId;
+        try { formId = formIdFromRequest(req.params.formId); } catch (error) { return tratarValidacao(res, error); }
+        const current = await FormRepository.getById(guildId, formId);
+        if (!current) return res.status(404).json({ error: "Formulário não encontrado." });
+
+        const values = {};
+        const body = req.body || {};
+        try {
+            if (body.name !== undefined) values.name = FormManager.validateFormName(body.name);
+            if (body.description !== undefined) values.description = texto("description", body.description, 2000, { vazio: true });
+            for (const key of ["review_channel_id"]) {
+                if (body[key] !== undefined) {
+                    values[key] = idOpcional(key, body[key], id => !!textChannel(req.painelGuild, id));
+                }
+            }
+            if (body.review_role_id !== undefined) {
+                values.review_role_id = idOpcional("review_role_id", body.review_role_id, id => req.painelGuild.roles.cache.has(id));
+            }
+            if (body.enabled !== undefined) values.enabled = bool(body.enabled);
+        } catch (error) {
+            return tratarValidacao(res, error);
+        }
+        if (values.name) {
+            const duplicate = await FormRepository.getByName(guildId, values.name);
+            if (duplicate && duplicate.id !== formId) {
+                return res.status(409).json({ error: "Já existe um formulário com esse nome." });
+            }
+        }
+        try {
+            const form = await FormRepository.update(guildId, formId, values);
+            return res.json({ form: { ...form, questions: FormManager.getQuestions(form) } });
+        } catch (error) {
+            if (error?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+                return res.status(409).json({ error: "Já existe um formulário com esse nome." });
+            }
+            throw error;
+        }
+    });
+
+    router.delete("/guilds/:guildId/forms/:formId", async (req, res) => {
+        let formId;
+        try { formId = formIdFromRequest(req.params.formId); } catch (error) { return tratarValidacao(res, error); }
+        const form = await FormRepository.getById(req.params.guildId, formId);
+        if (!form) return res.status(404).json({ error: "Formulário não encontrado." });
+        await FormRepository.delete(req.params.guildId, formId);
+        res.json({ ok: true });
+    });
+
+    router.post("/guilds/:guildId/forms/:formId/questions", async (req, res) => {
+        let formId;
+        try { formId = formIdFromRequest(req.params.formId); } catch (error) { return tratarValidacao(res, error); }
+        const form = await FormRepository.getById(req.params.guildId, formId);
+        if (!form) return res.status(404).json({ error: "Formulário não encontrado." });
+        try {
+            const questions = FormManager.getQuestions(form);
+            if (questions.length >= FormManager.MAX_QUESTIONS) {
+                throw new ErroValidacao(`O limite é ${FormManager.MAX_QUESTIONS} perguntas por formulário.`);
+            }
+            questions.push(FormManager.normalizeQuestion(req.body?.question));
+            await FormRepository.update(req.params.guildId, formId, { questions_json: JSON.stringify(questions) });
+            return res.status(201).json({ questions });
+        } catch (error) {
+            return tratarValidacao(res, error instanceof ErroValidacao ? error : new ErroValidacao(error.message));
+        }
+    });
+
+    router.delete("/guilds/:guildId/forms/:formId/questions/:index", async (req, res) => {
+        let formId;
+        try { formId = formIdFromRequest(req.params.formId); } catch (error) { return tratarValidacao(res, error); }
+        const index = Number(req.params.index);
+        if (!Number.isInteger(index) || index < 0 || index >= FormManager.MAX_QUESTIONS) {
+            return res.status(400).json({ error: "Posição da pergunta inválida." });
+        }
+        const form = await FormRepository.getById(req.params.guildId, formId);
+        if (!form) return res.status(404).json({ error: "Formulário não encontrado." });
+        const questions = FormManager.getQuestions(form);
+        if (index >= questions.length) return res.status(404).json({ error: "Pergunta não encontrada." });
+        questions.splice(index, 1);
+        await FormRepository.update(req.params.guildId, formId, { questions_json: JSON.stringify(questions) });
+        res.json({ questions });
+    });
+
+    router.post("/guilds/:guildId/forms/:formId/publish", async (req, res) => {
+        const guild = req.painelGuild;
+        const guildId = req.params.guildId;
+        let formId;
+        try { formId = formIdFromRequest(req.params.formId); } catch (error) { return tratarValidacao(res, error); }
+        const form = await FormRepository.getById(guildId, formId);
+        if (!form) return res.status(404).json({ error: "Formulário não encontrado." });
+        if (!FormManager.getQuestions(form).length) return res.status(400).json({ error: "Adicione pelo menos uma pergunta antes de publicar." });
+
+        const channel = textChannel(guild, req.body?.channel_id);
+        const reviewChannel = textChannel(guild, req.body?.review_channel_id || form.review_channel_id);
+        const roleId = req.body?.review_role_id === undefined ? form.review_role_id : req.body.review_role_id;
+        const role = roleId ? guild.roles.cache.get(String(roleId)) : null;
+        if (!channel) return res.status(400).json({ error: "Canal público inválido." });
+        if (!reviewChannel) return res.status(400).json({ error: "Selecione um canal de revisão válido." });
+        if (roleId && !role) return res.status(400).json({ error: "Cargo de revisão inválido." });
+
+        const botMember = guild.members.me;
+        for (const target of [channel, reviewChannel]) {
+            const permissions = target.permissionsFor(botMember);
+            if (!permissions?.has(PermissionFlagsBits.ViewChannel) ||
+                !permissions.has(PermissionFlagsBits.SendMessages) ||
+                !permissions.has(PermissionFlagsBits.EmbedLinks) ||
+                (target === reviewChannel && !permissions.has(PermissionFlagsBits.ReadMessageHistory))) {
+                const required = target === reviewChannel
+                    ? "Ver Canal, Enviar Mensagens, Inserir Links e Ler Histórico de Mensagens"
+                    : "Ver Canal, Enviar Mensagens e Inserir Links";
+                return res.status(400).json({ error: `A Nina precisa de ${required} em #${target.name}.` });
+            }
+        }
+        if (role && !role.mentionable &&
+            !reviewChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.MentionEveryone)) {
+            return res.status(400).json({ error: `Torne o cargo ${role.name} mencionável ou permita que a Nina mencione cargos no canal de revisão.` });
+        }
+
+        try {
+            const updated = await FormManager.publishPanel({
+                guildId,
+                form,
+                channel,
+                reviewChannel,
+                reviewRoleId: role?.id
+            });
+            return res.json({ form: { ...updated, questions: FormManager.getQuestions(updated) } });
+        } catch (error) {
+            console.error(`[Panel:Forms:${guildId}] Falha ao publicar formulário ${formId}:`, error);
+            return res.status(500).json({ error: "Não consegui publicar o formulário. Verifique as permissões nos canais escolhidos." });
+        }
+    });
+
+    router.get("/guilds/:guildId/forms/submissions/:submissionId", async (req, res) => {
+        let submissionId;
+        try { submissionId = formIdFromRequest(req.params.submissionId); } catch (error) { return tratarValidacao(res, error); }
+        const submission = await FormRepository.getSubmission(req.params.guildId, submissionId);
+        if (!submission || submission.status === "draft") return res.status(404).json({ error: "Resposta não encontrada." });
+        res.json({
+            submission: {
+                id: submission.id,
+                form_id: submission.form_id,
+                form_name: submission.form_name,
+                user_id: submission.user_id,
+                status: submission.status,
+                submitted_at: submission.submitted_at,
+                questions: FormManager.getQuestions(submission),
+                answers: JSON.parse(submission.answers_json || "{}")
+            },
+            notes: await FormRepository.listNotes(req.params.guildId, submissionId)
+        });
+    });
+
+    router.post("/guilds/:guildId/forms/submissions/:submissionId/status", async (req, res) => {
+        const guildId = req.params.guildId;
+        let submissionId;
+        try { submissionId = formIdFromRequest(req.params.submissionId); } catch (error) { return tratarValidacao(res, error); }
+        const status = String(req.body?.status || "");
+        if (!Object.hasOwn(FormManager.STATUSES, status)) return res.status(400).json({ error: "Status inválido." });
+        const changed = await FormRepository.setStatus(guildId, submissionId, status, req.painelSessao.user.id);
+        if (!changed) return res.status(404).json({ error: "Resposta não encontrada." });
+        try {
+            await FormManager.syncReviewMessage(client, guildId, submissionId);
+        } catch (error) {
+            console.error(`[Panel:Forms:${guildId}] Status salvo, mas falhou sincronizar Discord:`, error);
+            return res.status(502).json({ error: "Status salvo, mas não consegui atualizar a mensagem de revisão no Discord." });
+        }
+        res.json({ ok: true });
+    });
+
+    router.post("/guilds/:guildId/forms/submissions/:submissionId/notes", async (req, res) => {
+        const guildId = req.params.guildId;
+        let submissionId;
+        try { submissionId = formIdFromRequest(req.params.submissionId); } catch (error) { return tratarValidacao(res, error); }
+        let note;
+        try { note = texto("note", req.body?.note, 1000); } catch (error) { return tratarValidacao(res, error); }
+        const added = await FormRepository.addNote(guildId, submissionId, req.painelSessao.user.id, note);
+        if (!added) return res.status(404).json({ error: "Resposta não encontrada." });
+        res.status(201).json({ notes: await FormRepository.listNotes(guildId, submissionId) });
     });
 
     /*

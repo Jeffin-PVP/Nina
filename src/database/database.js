@@ -264,6 +264,53 @@ const statements = [
         UNIQUE (thread_id)
     )`,
 
+    `CREATE TABLE IF NOT EXISTS forms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guild_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        questions_json TEXT NOT NULL DEFAULT '[]',
+        review_channel_id TEXT NULL,
+        review_role_id TEXT NULL,
+        published_channel_id TEXT NULL,
+        panel_message_id TEXT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (guild_id, name)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS form_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guild_id TEXT NOT NULL,
+        form_id INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        form_name TEXT NOT NULL,
+        form_description TEXT NOT NULL DEFAULT '',
+        questions_json TEXT NOT NULL,
+        answers_json TEXT NOT NULL DEFAULT '{}',
+        current_question INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'draft',
+        review_channel_id TEXT NULL,
+        review_message_id TEXT NULL,
+        reviewed_by TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        submitted_at TEXT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (form_id) REFERENCES forms(id) ON DELETE CASCADE
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS form_submission_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_id INTEGER NOT NULL,
+        guild_id TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        note TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (submission_id) REFERENCES form_submissions(id) ON DELETE CASCADE
+    )`,
+
     `CREATE TABLE IF NOT EXISTS autorole_join (
         guild_id TEXT NOT NULL,
         role_ids TEXT NULL,
@@ -817,6 +864,9 @@ const indexes = [
     `CREATE INDEX IF NOT EXISTS idx_staff_notes_user ON staff_notes (guild_id, user_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_temporary_bans_expiry ON temporary_bans (expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_tickets_guild_status ON tickets (guild_id, status)`,
+    `CREATE INDEX IF NOT EXISTS idx_forms_guild ON forms (guild_id, enabled)`,
+    `CREATE INDEX IF NOT EXISTS idx_form_submissions_guild_status ON form_submissions (guild_id, status, submitted_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_form_submission_notes_submission ON form_submission_notes (submission_id, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_running ON giveaways (guild_id, status, ends_at)`,
     `CREATE INDEX IF NOT EXISTS idx_scheduled_announcements_due ON scheduled_announcements (status, scheduled_at)`,
     `CREATE INDEX IF NOT EXISTS idx_global_bans_banned_at ON global_bans (banned_at)`,

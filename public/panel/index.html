@@ -70,6 +70,8 @@
                             src="icons/autorole.svg?v=5" alt=""></span> Autoroles</button>
                 <button class="nav-item" data-section="tickets"><span class="nav-icon"><img src="icons/ticket.svg?v=5"
                             alt=""></span> Tickets</button>
+                <button class="nav-item" data-section="forms"><span class="nav-icon"><img src="icons/overview.svg?v=5"
+                            alt=""></span> Formulários</button>
                 <button class="nav-item" data-section="ia"><span class="nav-icon"><img src="icons/bot.svg?v=5"
                             alt=""></span> Inteligência Artificial</button>
                 <button class="nav-item" data-section="logs"><span class="nav-icon"><img src="icons/logs.svg?v=5"
@@ -507,6 +509,79 @@
                             </div><button id="btn-refresh-tickets" class="btn ghost">Atualizar</button>
                         </div>
                         <div id="tickets-lista" class="list"></div>
+                    </div>
+                </section>
+                <section id="secao-forms" class="section hidden">
+                    <div class="section-head">
+                        <div class="eyebrow">COMUNIDADE</div>
+                        <h2>Formulários</h2>
+                        <p>Crie formulários, publique-os em um canal e acompanhe as respostas da equipe.</p>
+                    </div>
+                    <div class="panel form-panel">
+                        <h3>Criar formulário</h3>
+                        <div class="grid-2">
+                            <div class="field"><label for="form-create-name">Nome</label><input id="form-create-name" maxlength="45" placeholder="Ex.: Candidatura para equipe"></div>
+                            <div class="field"><label for="form-create-description">Descrição</label><input id="form-create-description" maxlength="2000" placeholder="Explique para que serve este formulário"></div>
+                        </div>
+                        <div class="form-actions"><button id="btn-form-create" class="btn primary">Criar formulário</button><span id="forms-feedback" class="feedback"></span></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-head"><div><h3>Formulários cadastrados</h3><p>Configure perguntas e publique o painel de preenchimento.</p></div><button id="btn-form-refresh" class="btn ghost">Atualizar</button></div>
+                        <div id="forms-list" class="list"></div>
+                    </div>
+                    <div id="form-editor" class="hidden">
+                        <div class="panel form-panel">
+                            <div class="panel-head"><div><h3 id="form-editor-title">Editar formulário</h3><p>As respostas iniciadas preservam a versão de perguntas que o membro abriu.</p></div><button id="btn-form-delete" class="btn danger">Excluir formulário</button></div>
+                            <div class="grid-2">
+                                <div class="field"><label for="form-edit-name">Nome</label><input id="form-edit-name" maxlength="45"></div>
+                                <div class="field"><label for="form-edit-description">Descrição</label><input id="form-edit-description" maxlength="2000"></div>
+                            </div>
+                            <div class="grid-2">
+                                <div class="field"><label for="form-review-channel">Canal privado de revisão</label><select id="form-review-channel"></select></div>
+                                <div class="field"><label for="form-review-role">Cargo de revisão (opcional)</label><select id="form-review-role"></select></div>
+                            </div>
+                            <div class="setting"><div><b>Formulário ativo</b><small>Desative para impedir novas respostas sem apagar o painel publicado.</small></div><label class="switch"><input id="form-enabled" type="checkbox"><i></i></label></div>
+                            <div class="form-actions"><button id="btn-form-save" class="btn primary">Salvar configurações</button><span id="form-edit-feedback" class="feedback"></span></div>
+                            <div class="divider"></div>
+                            <h3>Perguntas</h3>
+                            <div id="form-questions-list" class="list"></div>
+                            <div class="grid-2">
+                                <div class="field"><label for="form-question-title">Pergunta (até 45 caracteres)</label><input id="form-question-title" maxlength="45"></div>
+                                <div class="field"><label for="form-question-type">Tipo de resposta</label><select id="form-question-type">
+                                    <option value="short">Texto curto</option><option value="paragraph">Texto longo</option>
+                                    <option value="single">Escolha única</option><option value="multiple">Escolha múltipla</option><option value="yesno">Sim ou não</option>
+                                </select></div>
+                            </div>
+                            <div class="field" id="form-question-choices-field"><label for="form-question-choices">Opções (separadas por linha ou |)</label><textarea id="form-question-choices" rows="3" maxlength="2000" placeholder="Opção A&#10;Opção B"></textarea></div>
+                            <div class="setting"><div><b>Resposta obrigatória</b><small>O membro não poderá pular esta pergunta.</small></div><label class="switch"><input id="form-question-required" type="checkbox" checked><i></i></label></div>
+                            <div class="form-actions"><button id="btn-form-add-question" class="btn secondary">Adicionar pergunta</button><span id="form-question-feedback" class="feedback"></span></div>
+                            <div class="divider"></div>
+                            <h3>Publicar</h3>
+                            <div class="grid-2">
+                                <div class="field"><label for="form-publish-channel">Canal público</label><select id="form-publish-channel"></select></div>
+                                <div class="field"><label for="form-publish-review-channel">Canal de revisão</label><select id="form-publish-review-channel"></select></div>
+                            </div>
+                            <div class="field"><label for="form-publish-review-role">Cargo mencionado nas novas respostas (opcional)</label><select id="form-publish-review-role"></select></div>
+                            <div class="form-actions"><button id="btn-form-publish" class="btn primary">Publicar painel</button><span id="form-publish-feedback" class="feedback"></span></div>
+                        </div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-head"><div><h3>Respostas recebidas</h3><p>Abra uma resposta para ler o conteúdo completo, adicionar nota ou atualizar o status.</p></div></div>
+                        <div id="form-submissions-list" class="list"></div>
+                        <div id="form-submission-detail" class="hidden">
+                            <div class="divider"></div>
+                            <h3 id="form-submission-title"></h3>
+                            <div id="form-submission-answers" class="list"></div>
+                            <div class="grid-2">
+                                <div class="field"><label for="form-submission-status">Status</label><select id="form-submission-status">
+                                    <option value="pending">Pendente</option><option value="reviewing">Em análise</option>
+                                    <option value="approved">Aprovada</option><option value="rejected">Recusada</option>
+                                </select></div>
+                                <div class="field"><label for="form-submission-note">Nota interna</label><input id="form-submission-note" maxlength="1000" placeholder="Adicionar observação da equipe"></div>
+                            </div>
+                            <div class="form-actions"><button id="btn-form-submission-save" class="btn primary">Salvar revisão</button><span id="form-submission-feedback" class="feedback"></span></div>
+                            <div id="form-submission-notes" class="list"></div>
+                        </div>
                     </div>
                 </section>
                 <section id="secao-logs" class="section hidden">

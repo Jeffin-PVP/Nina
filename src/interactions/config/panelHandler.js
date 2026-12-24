@@ -20,6 +20,8 @@ const WelcomeRepository = require("../../database/repositories/WelcomeRepository
 const TicketRepository = require("../../database/repositories/TicketRepository");
 const TicketManager = require("../../managers/TicketManager");
 const TicketPanelManager = require("../../managers/TicketPanelManager");
+const FormRepository = require("../../database/repositories/FormRepository");
+const FormManager = require("../../managers/FormManager");
 const AutoroleRepository = require("../../database/repositories/AutoroleRepository");
 const ui = require("../../utils/ui");
 const { CATEGORIES } = require("../../managers/LogCategories");
@@ -182,6 +184,43 @@ async function handleGlobalTranslate(interaction) {
 
 function denied(interaction) {
     return ui.caution(interaction, "Você precisa da permissão **Gerenciar Servidor** para usar este painel.", "Sem permissão");
+}
+
+async function replyWithForms(interaction, formId = null, page = 0) {
+    const payload = await ConfigPanelManager.build(interaction, "forms", { formId, page });
+    return interaction.reply({
+        ...payload,
+        flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
+    });
+}
+
+function formPublishProblem(guild, form) {
+    const channel = guild.channels.cache.get(form.published_channel_id);
+    const reviewChannel = guild.channels.cache.get(form.review_channel_id);
+    const validTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
+    if (!validTypes.includes(channel?.type)) return "Escolha um canal público válido na configuração do formulário.";
+    if (!validTypes.includes(reviewChannel?.type)) return "Escolha um canal privado de revisão válido.";
+    const botMember = guild.members.me;
+    if (!botMember) return "Não consegui localizar a Nina no servidor para verificar as permissões.";
+    for (const [target, isReview] of [[channel, false], [reviewChannel, true]]) {
+        const permissions = target.permissionsFor(botMember);
+        if (!permissions?.has(PermissionFlagsBits.ViewChannel) ||
+            !permissions.has(PermissionFlagsBits.SendMessages) ||
+            !permissions.has(PermissionFlagsBits.EmbedLinks) ||
+            (isReview && !permissions.has(PermissionFlagsBits.ReadMessageHistory))) {
+            const required = isReview
+                ? "Ver Canal, Enviar Mensagens, Inserir Links e Ler Histórico de Mensagens"
+                : "Ver Canal, Enviar Mensagens e Inserir Links";
+            return `A Nina precisa de ${required} em ${target}.`;
+        }
+    }
+    const role = form.review_role_id ? guild.roles.cache.get(form.review_role_id) : null;
+    if (form.review_role_id && !role) return "O cargo de revisão escolhido não existe mais.";
+    if (role && !role.mentionable &&
+        !reviewChannel.permissionsFor(botMember)?.has(PermissionFlagsBits.MentionEveryone)) {
+        return `Torne o cargo ${role.name} mencionável ou permita que a Nina mencione cargos no canal de revisão.`;
+    }
+    return null;
 }
 
 
@@ -657,6 +696,162 @@ async function execute(interaction) {
         return interaction.update(await ConfigPanelManager.build(interaction, category));
     }
 
+    if (id.startsWith("config_form:")) {
+        const [, action, ...params] = id.split(":");
+        const guildId = interaction.guild.id;
+
+        if (action === "create") {
+            const modal = new ModalBuilder()
+                .setCustomId("config_submit:form_create")
+                .setTitle("Criar formulário");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("nome").setLabel("Nome do formulário").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(45)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("descricao").setLabel("Descrição exibida no painel").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(2000)
+                )
+            );
+            return interaction.showModal(modal);
+        }
+
+        if (action === "select") {
+            const formId = Number(interaction.values[0]);
+            const page = Number(params[0]) || 0;
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+        }
+
+        if (action === "page" || action === "list") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", {
+                page: Number(params[0]) || 0
+            }));
+        }
+
+        const formId = Number(params[0]);
+        const page = Number(params[1]) || 0;
+        const form = Number.isSafeInteger(formId) && formId > 0
+            ? await FormRepository.getById(guildId, formId)
+            : null;
+        if (!form) return ui.caution(interaction, "Não encontrei esse formulário neste servidor.", "Formulário não encontrado");
+
+        if (action === "edit") {
+            const modal = new ModalBuilder()
+                .setCustomId(`config_submit:form_edit:${form.id}:${page}`)
+                .setTitle("Editar formulário");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("nome").setLabel("Nome do formulário").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(45).setValue(form.name)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("descricao").setLabel("Descrição exibida no painel").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(2000).setValue(String(form.description || "").slice(0, 2000))
+                )
+            );
+            return interaction.showModal(modal);
+        }
+
+        if (action === "add_question") {
+            const modal = new ModalBuilder()
+                .setCustomId(`config_submit:form_question:${form.id}:${page}`)
+                .setTitle("Adicionar pergunta");
+            modal.addComponents(
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("pergunta").setLabel("Texto da pergunta").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(45)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("tipo").setLabel("Tipo: short/paragraph/single/multiple/yesno").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(20)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("opcoes").setLabel("Opções (separadas por |, para escolhas)").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1000)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder().setCustomId("obrigatoria").setLabel("Obrigatória? (sim/não; padrão sim)").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(5).setValue("sim")
+                )
+            );
+            return interaction.showModal(modal);
+        }
+
+        if (action === "toggle") {
+            const enabled = !form.enabled;
+            if (enabled) {
+                if (!FormManager.getQuestions(form).length) {
+                    return ui.caution(interaction, "Adicione pelo menos uma pergunta antes de ativar o formulário.", "Formulário incompleto");
+                }
+                if (!form.published_channel_id || !form.panel_message_id || !form.review_channel_id) {
+                    return ui.caution(interaction, "Publique o painel e configure o canal de revisão antes de ativar o formulário.", "Formulário não publicado");
+                }
+                const problem = formPublishProblem(interaction.guild, form);
+                if (problem) return ui.caution(interaction, problem, "Verifique a configuração");
+            }
+            await FormRepository.update(guildId, form.id, { enabled: enabled ? 1 : 0 });
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+        }
+
+        if (action === "remove_question") {
+            const index = Number(interaction.values[0]);
+            const questions = FormManager.getQuestions(form);
+            if (!Number.isInteger(index) || index < 0 || index >= questions.length) {
+                return ui.caution(interaction, "A pergunta selecionada não existe mais.", "Pergunta não encontrada");
+            }
+            questions.splice(index, 1);
+            await FormRepository.update(guildId, form.id, { questions_json: JSON.stringify(questions) });
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+        }
+
+        if (action === "delete") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", {
+                formId,
+                page,
+                confirmDelete: true
+            }));
+        }
+
+        if (action === "delete_cancel") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+        }
+
+        if (action === "delete_confirm") {
+            await FormRepository.delete(guildId, form.id);
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", { page }));
+        }
+
+        if (action === "publish") {
+            const questions = FormManager.getQuestions(form);
+            if (!questions.length) {
+                return ui.caution(interaction, "Adicione pelo menos uma pergunta antes de publicar.", "Formulário incompleto");
+            }
+            const problem = formPublishProblem(interaction.guild, form);
+            if (problem) return ui.caution(interaction, problem, "Verifique a configuração");
+
+            const channel = interaction.guild.channels.cache.get(form.published_channel_id);
+            const reviewChannel = interaction.guild.channels.cache.get(form.review_channel_id);
+            const role = form.review_role_id
+                ? interaction.guild.roles.cache.get(form.review_role_id)
+                : null;
+            await interaction.deferUpdate();
+            try {
+                await FormManager.publishPanel({
+                    guildId,
+                    form,
+                    channel,
+                    reviewChannel,
+                    reviewRoleId: role?.id
+                });
+                await interaction.editReply(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+                return interaction.followUp({
+                    content: `Painel de **${form.name}** publicado em ${channel}.`,
+                    flags: MessageFlags.Ephemeral
+                });
+            } catch (error) {
+                console.error(`[Config:Formularios:${guildId}] Falha ao publicar ${form.id}:`, error);
+                await interaction.editReply(await ConfigPanelManager.build(interaction, "forms", { formId, page }));
+                return interaction.followUp({
+                    content: "Não consegui publicar o formulário. Verifique as permissões nos canais e tente novamente.",
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+        }
+    }
+
     if (id.startsWith("config_global_translate:")) {
         return handleGlobalTranslate(interaction);
     }
@@ -1129,6 +1324,22 @@ async function execute(interaction) {
         const channel = interaction.channels.first();
         if (!channel) return ui.fail(interaction, "Não consegui identificar o canal selecionado.", "Canal inválido");
 
+        if (target === "form_public" || target === "form_review") {
+            if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
+                return ui.fail(interaction, "Selecione um canal de texto ou anúncios válido.", "Canal inválido");
+            }
+            const [, , formIdValue, pageValue] = id.split(":");
+            const formId = Number(formIdValue);
+            const form = await FormRepository.getById(interaction.guild.id, formId);
+            if (!form) return ui.caution(interaction, "Não encontrei esse formulário neste servidor.", "Formulário não encontrado");
+            const field = target === "form_public" ? "published_channel_id" : "review_channel_id";
+            await FormRepository.update(interaction.guild.id, formId, { [field]: channel.id });
+            return interaction.update(await ConfigPanelManager.build(interaction, "forms", {
+                formId,
+                page: Number(pageValue) || 0
+            }));
+        }
+
         if (target === "security_honeypot" || target === "security_alert") {
             if (!channel.isTextBased?.() || channel.isThread?.()) {
                 return ui.fail(interaction, "Selecione um canal de texto válido, não uma thread.", "Canal inválido");
@@ -1200,6 +1411,22 @@ async function execute(interaction) {
         }
         await TicketRepository.setConfig(interaction.guild.id, { support_role_id: role?.id ?? null });
         return interaction.update(await ConfigPanelManager.build(interaction, "tickets"));
+    }
+
+    if (id.startsWith("config_role:form:")) {
+        const role = interaction.roles.first();
+        if (role?.id === interaction.guild.id) {
+            return ui.caution(interaction, "Não use @everyone como cargo de revisão.", "Cargo inválido");
+        }
+        const [, , formIdValue, pageValue] = id.split(":");
+        const formId = Number(formIdValue);
+        const form = await FormRepository.getById(interaction.guild.id, formId);
+        if (!form) return ui.caution(interaction, "Não encontrei esse formulário neste servidor.", "Formulário não encontrado");
+        await FormRepository.update(interaction.guild.id, formId, { review_role_id: role?.id ?? null });
+        return interaction.update(await ConfigPanelManager.build(interaction, "forms", {
+            formId,
+            page: Number(pageValue) || 0
+        }));
     }
 
     if (id === "config_role:autorole_join") {
@@ -1509,6 +1736,103 @@ async function modal(interaction) {
     const guildId = interaction.guild.id;
 
     if (type.startsWith("ai_")) return AiConfigHandler.modal(interaction);
+
+    if (type === "form_create") {
+        let name;
+        const description = interaction.fields.getTextInputValue("descricao").trim();
+        try {
+            name = FormManager.validateFormName(interaction.fields.getTextInputValue("nome"));
+        } catch (error) {
+            return ui.caution(interaction, error.message, "Nome inválido");
+        }
+        if (description.length > 2000) return ui.caution(interaction, "A descrição aceita até 2000 caracteres.", "Descrição longa demais");
+        if (await FormRepository.getByName(guildId, name)) {
+            return ui.caution(interaction, "Já existe um formulário com esse nome.", "Nome duplicado");
+        }
+        let form;
+        try {
+            form = await FormRepository.create({
+                guildId,
+                name,
+                description,
+                createdBy: interaction.user.id
+            });
+        } catch (error) {
+            if (error?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+                return ui.caution(interaction, "Já existe um formulário com esse nome.", "Nome duplicado");
+            }
+            throw error;
+        }
+        return replyWithForms(interaction, form.id);
+    }
+
+    if (type === "form_edit") {
+        const [, , formIdValue, pageValue] = interaction.customId.split(":");
+        const formId = Number(formIdValue);
+        const page = Number(pageValue) || 0;
+        const form = await FormRepository.getById(guildId, formId);
+        if (!form) return ui.caution(interaction, "Não encontrei esse formulário neste servidor.", "Formulário não encontrado");
+
+        let name;
+        const description = interaction.fields.getTextInputValue("descricao").trim();
+        try {
+            name = FormManager.validateFormName(interaction.fields.getTextInputValue("nome"));
+        } catch (error) {
+            return ui.caution(interaction, error.message, "Nome inválido");
+        }
+        if (description.length > 2000) return ui.caution(interaction, "A descrição aceita até 2000 caracteres.", "Descrição longa demais");
+        const duplicate = await FormRepository.getByName(guildId, name);
+        if (duplicate && duplicate.id !== formId) {
+            return ui.caution(interaction, "Já existe um formulário com esse nome.", "Nome duplicado");
+        }
+        try {
+            await FormRepository.update(guildId, formId, { name, description });
+        } catch (error) {
+            if (error?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+                return ui.caution(interaction, "Já existe um formulário com esse nome.", "Nome duplicado");
+            }
+            throw error;
+        }
+        return replyWithForms(interaction, formId, page);
+    }
+
+    if (type === "form_question") {
+        const [, , formIdValue, pageValue] = interaction.customId.split(":");
+        const formId = Number(formIdValue);
+        const page = Number(pageValue) || 0;
+        const form = await FormRepository.getById(guildId, formId);
+        if (!form) return ui.caution(interaction, "Não encontrei esse formulário neste servidor.", "Formulário não encontrado");
+
+        const questions = FormManager.getQuestions(form);
+        if (questions.length >= FormManager.MAX_QUESTIONS) {
+            return ui.caution(interaction, `O limite é ${FormManager.MAX_QUESTIONS} perguntas por formulário.`, "Limite atingido");
+        }
+        const typeValue = interaction.fields.getTextInputValue("tipo").trim().toLowerCase();
+        const rawRequired = interaction.fields.getTextInputValue("obrigatoria").trim().toLowerCase();
+        const requiredValues = {
+            sim: true, s: true, yes: true, y: true,
+            nao: false, "não": false, n: false, no: false
+        };
+        if (rawRequired && !Object.hasOwn(requiredValues, rawRequired)) {
+            return ui.caution(interaction, "No campo obrigatória, use `sim` ou `não`.", "Valor inválido");
+        }
+        let question;
+        try {
+            question = FormManager.normalizeQuestion({
+                title: interaction.fields.getTextInputValue("pergunta"),
+                type: typeValue,
+                choices: ["single", "multiple"].includes(typeValue)
+                    ? FormManager.parseChoices(interaction.fields.getTextInputValue("opcoes"))
+                    : [],
+                required: rawRequired ? requiredValues[rawRequired] : true
+            });
+        } catch (error) {
+            return ui.caution(interaction, error.message, "Pergunta inválida");
+        }
+        questions.push(question);
+        await FormRepository.update(guildId, formId, { questions_json: JSON.stringify(questions) });
+        return replyWithForms(interaction, formId, page);
+    }
 
     if (type === "ticket_panel") {
         const title = interaction.fields.getTextInputValue("titulo").trim();
