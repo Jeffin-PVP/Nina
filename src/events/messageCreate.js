@@ -3,6 +3,7 @@ const AIManager = require("../ai/AIManager");
 const ContextProvider = require("../ai/ContextProvider");
 const LevelManager = require("../managers/LevelManager");
 const AutomodManager = require("../managers/AutomodManager");
+const MessageTriggerManager = require("../managers/MessageTriggerManager");
 const NinaEmojiManager = require("../ai/NinaEmojiManager");
 const GlobalBanManager = require("../managers/GlobalBanManager");
 const SecurityManager = require("../managers/SecurityManager");
@@ -43,6 +44,12 @@ module.exports = {
         });
 
         if (tratadaPeloAutomod) return;
+
+        const tratadaPelosGatilhos = await MessageTriggerManager.handleMessage(message).catch(error => {
+            console.error("[Gatilhos] Erro ao avaliar mensagem:", error);
+            return false;
+        });
+        if (tratadaPelosGatilhos) return;
 
         GlobalTranslateManager.handleMessage(message).catch(error => {
             console.error("[Global Translate] Falha ao verificar a configuração do canal:", error);

@@ -598,6 +598,49 @@ const statements = [
         PRIMARY KEY (guild_id)
     )`,
 
+    `CREATE TABLE IF NOT EXISTS message_triggers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guild_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        match_mode TEXT NOT NULL DEFAULT 'contains',
+        match_text TEXT NOT NULL DEFAULT '',
+        role_ids_json TEXT NOT NULL DEFAULT '[]',
+        channel_ids_json TEXT NOT NULL DEFAULT '[]',
+        user_ids_json TEXT NOT NULL DEFAULT '[]',
+        count_threshold INTEGER NOT NULL DEFAULT 1,
+        window_seconds INTEGER NOT NULL DEFAULT 600,
+        schedule_days_json TEXT NOT NULL DEFAULT '[]',
+        schedule_start TEXT NULL,
+        schedule_end TEXT NULL,
+        timezone TEXT NOT NULL DEFAULT 'America/Sao_Paulo',
+        action TEXT NOT NULL,
+        action_value TEXT NOT NULL DEFAULT '',
+        created_by TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (guild_id, name)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS message_trigger_events (
+        guild_id TEXT NOT NULL,
+        trigger_id INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        matched_at INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, trigger_id, message_id),
+        FOREIGN KEY (trigger_id) REFERENCES message_triggers(id) ON DELETE CASCADE
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS message_trigger_state (
+        guild_id TEXT NOT NULL,
+        trigger_id INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        last_fired_at INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, trigger_id, user_id),
+        FOREIGN KEY (trigger_id) REFERENCES message_triggers(id) ON DELETE CASCADE
+    )`,
+
     `CREATE TABLE IF NOT EXISTS server_stats (
         guild_id TEXT NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 0,
@@ -867,6 +910,8 @@ const indexes = [
     `CREATE INDEX IF NOT EXISTS idx_forms_guild ON forms (guild_id, enabled)`,
     `CREATE INDEX IF NOT EXISTS idx_form_submissions_guild_status ON form_submissions (guild_id, status, submitted_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_form_submission_notes_submission ON form_submission_notes (submission_id, created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_message_triggers_guild_enabled ON message_triggers (guild_id, enabled)`,
+    `CREATE INDEX IF NOT EXISTS idx_message_trigger_events_count ON message_trigger_events (guild_id, trigger_id, user_id, matched_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_running ON giveaways (guild_id, status, ends_at)`,
     `CREATE INDEX IF NOT EXISTS idx_scheduled_announcements_due ON scheduled_announcements (status, scheduled_at)`,
     `CREATE INDEX IF NOT EXISTS idx_global_bans_banned_at ON global_bans (banned_at)`,

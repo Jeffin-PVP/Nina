@@ -262,6 +262,9 @@ module.exports = {
 
             if (interaction.isUserSelectMenu()) {
 
+                if (interaction.customId.startsWith("config_user:")) {
+                    return configPanel.execute(interaction);
+                }
                 if (interaction.customId.startsWith("tempvoice_select:")) {
                     return tempVoiceUsers.execute(interaction);
                 }

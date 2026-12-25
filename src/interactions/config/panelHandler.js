@@ -22,6 +22,8 @@ const TicketManager = require("../../managers/TicketManager");
 const TicketPanelManager = require("../../managers/TicketPanelManager");
 const FormRepository = require("../../database/repositories/FormRepository");
 const FormManager = require("../../managers/FormManager");
+const MessageTriggerRepository = require("../../database/repositories/MessageTriggerRepository");
+const MessageTriggerManager = require("../../managers/MessageTriggerManager");
 const AutoroleRepository = require("../../database/repositories/AutoroleRepository");
 const ui = require("../../utils/ui");
 const { CATEGORIES } = require("../../managers/LogCategories");
@@ -852,6 +854,65 @@ async function execute(interaction) {
         }
     }
 
+    if (id.startsWith("config_trigger:")) {
+        const [, action, ...params] = id.split(":");
+        const guildId = interaction.guild.id;
+
+        if (action === "help") {
+            return ui.respond(interaction, ui.info(
+                "`/gatilho criar` configura o texto, a frequência, o horário e a ação. Use `/gatilho editar` para alterar esses dados; selecione uma regra aqui para ajustar cargos, canais e pessoas.",
+                "Ajuda dos gatilhos",
+                interaction
+            ), { ephemeral: true });
+        }
+
+        if (action === "select") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+                triggerId: Number(interaction.values[0]),
+                page: Number(params[0]) || 0
+            }));
+        }
+
+        if (action === "page" || action === "list") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+                page: Number(params[0]) || 0
+            }));
+        }
+
+        const triggerId = Number(params[0]);
+        const page = Number(params[1]) || 0;
+        const trigger = Number.isSafeInteger(triggerId) && triggerId > 0
+            ? await MessageTriggerRepository.getById(guildId, triggerId)
+            : null;
+        if (!trigger) return ui.caution(interaction, "Não encontrei esse gatilho neste servidor.", "Gatilho não encontrado");
+
+        if (action === "toggle") {
+            await MessageTriggerRepository.update(guildId, triggerId, { enabled: trigger.enabled ? 0 : 1 });
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", { triggerId, page }));
+        }
+        if (action === "edit") {
+            return ui.respond(interaction, ui.info(
+                `Edite esta regra com \`/gatilho editar id:${triggerId}\`.`,
+                "Editar gatilho",
+                interaction
+            ), { ephemeral: true });
+        }
+        if (action === "delete") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+                triggerId,
+                page,
+                confirmDelete: true
+            }));
+        }
+        if (action === "delete_cancel") {
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", { triggerId, page }));
+        }
+        if (action === "delete_confirm") {
+            await MessageTriggerRepository.delete(guildId, triggerId);
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", { page }));
+        }
+    }
+
     if (id.startsWith("config_global_translate:")) {
         return handleGlobalTranslate(interaction);
     }
@@ -1340,6 +1401,21 @@ async function execute(interaction) {
             }));
         }
 
+        if (target === "trigger_channels") {
+            const [, , triggerIdValue, pageValue] = id.split(":");
+            const triggerId = Number(triggerIdValue);
+            const trigger = await MessageTriggerRepository.getById(interaction.guild.id, triggerId);
+            if (!trigger) return ui.caution(interaction, "Não encontrei esse gatilho neste servidor.", "Gatilho não encontrado");
+            const channelIds = [...interaction.channels.values()].map(selected => selected.id);
+            await MessageTriggerRepository.update(interaction.guild.id, triggerId, {
+                channel_ids_json: channelIds
+            });
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+                triggerId,
+                page: Number(pageValue) || 0
+            }));
+        }
+
         if (target === "security_honeypot" || target === "security_alert") {
             if (!channel.isTextBased?.() || channel.isThread?.()) {
                 return ui.fail(interaction, "Selecione um canal de texto válido, não uma thread.", "Canal inválido");
@@ -1404,6 +1480,24 @@ async function execute(interaction) {
         }
     }
 
+    if (id.startsWith("config_user:")) {
+        const [, target] = id.split(":");
+        if (target === "trigger_users") {
+            const [, , triggerIdValue, pageValue] = id.split(":");
+            const triggerId = Number(triggerIdValue);
+            const trigger = await MessageTriggerRepository.getById(interaction.guild.id, triggerId);
+            if (!trigger) return ui.caution(interaction, "Não encontrei esse gatilho neste servidor.", "Gatilho não encontrado");
+            const userIds = [...interaction.users.values()].map(user => user.id);
+            await MessageTriggerRepository.update(interaction.guild.id, triggerId, {
+                user_ids_json: userIds
+            });
+            return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+                triggerId,
+                page: Number(pageValue) || 0
+            }));
+        }
+    }
+
     if (id === "config_role:tickets") {
         const role = interaction.roles.first();
         if (role?.id === interaction.guild.id) {
@@ -1425,6 +1519,24 @@ async function execute(interaction) {
         await FormRepository.update(interaction.guild.id, formId, { review_role_id: role?.id ?? null });
         return interaction.update(await ConfigPanelManager.build(interaction, "forms", {
             formId,
+            page: Number(pageValue) || 0
+        }));
+    }
+
+    if (id.startsWith("config_role:trigger_roles:")) {
+        const [, , triggerIdValue, pageValue] = id.split(":");
+        const triggerId = Number(triggerIdValue);
+        const trigger = await MessageTriggerRepository.getById(interaction.guild.id, triggerId);
+        if (!trigger) return ui.caution(interaction, "Não encontrei esse gatilho neste servidor.", "Gatilho não encontrado");
+        const roleIds = [...interaction.roles.values()].map(role => role.id);
+        if (roleIds.includes(interaction.guild.id)) {
+            return ui.caution(interaction, "@everyone não pode ser usado como filtro de cargo.", "Filtro inválido");
+        }
+        await MessageTriggerRepository.update(interaction.guild.id, triggerId, {
+            role_ids_json: roleIds
+        });
+        return interaction.update(await ConfigPanelManager.build(interaction, "triggers", {
+            triggerId,
             page: Number(pageValue) || 0
         }));
     }

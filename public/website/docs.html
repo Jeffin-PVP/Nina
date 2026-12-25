@@ -46,6 +46,7 @@
     <a href="#economia" class="side-link">Economia</a>
     <a href="#tickets" class="side-link">Tickets</a>
     <a href="#formularios" class="side-link">Formulários</a>
+    <a href="#gatilhos" class="side-link">Gatilhos</a>
     <a href="#sorteios" class="side-link">Sorteios</a>
     <a href="#logs" class="side-link">Logs</a>
     <a href="#boasvindas" class="side-link">Boas-vindas</a>
@@ -124,12 +125,13 @@
 
 <section class="doc-section" id="tickets"><div class="section-label">05</div><h2>Tickets</h2><div class="command-list"><a href="commands.html#ticket" class="command-row"><code>/ticket</code><span>Sistema de tickets do servidor.</span></a></div></section>
 <section class="doc-section" id="formularios"><div class="section-label">06</div><h2>Formulários</h2><p>Gerencie formulários pelo painel Discord <code>/config → Formulários</code> ou pelo painel web. Crie formulários, configure perguntas e canais, publique o botão de resposta e pause ou reative envios. Os formulários aceitam texto curto ou longo, escolha única ou múltipla e perguntas de sim/não.</p><div class="command-list"><a href="commands.html#formulario" class="command-row"><code>/formulario</code><span>Crie, publique e administre formulários pelo Discord; as mesmas configurações estão no painel <code>/config</code>.</span></a></div><div class="callout"><strong>Revisão da equipe</strong><p>A equipe pode acompanhar respostas no painel web ou no canal privado de revisão, alterar o status e adicionar notas internas.</p></div></section>
-<section class="doc-section" id="sorteios"><div class="section-label">07</div><h2>Sorteios</h2><div class="command-list"><a href="commands.html#sorteio" class="command-row"><code>/sorteio</code><span>Gerenciamento de sorteios.</span></a></div></section>
-<section class="doc-section" id="logs"><div class="section-label">08</div><h2>Logs</h2><p>O comando <code>/logs</code> está relacionado à configuração dos sistemas de logs do Nina.</p></section>
-<section class="doc-section" id="boasvindas"><div class="section-label">09</div><h2>Boas-vindas</h2><div class="command-list"><a href="commands.html#boasvindas" class="command-row"><code>/boasvindas</code><span>Configuração do sistema de boas-vindas.</span></a></div></section>
-<section class="doc-section" id="autorole"><div class="section-label">10</div><h2>Cargos automáticos</h2><div class="command-list"><a href="commands.html#autorole" class="command-row"><code>/autorole</code><span>Gerenciamento de cargos automáticos.</span></a></div></section>
-<section class="doc-section" id="jogos"><div class="section-label">11</div><h2>Jogos</h2><div class="command-list"><a href="commands.html#coinflip" class="command-row"><code>/coinflip</code><span>Jogo de cara ou coroa.</span></a><a href="commands.html#slots" class="command-row"><code>/slots</code><span>Jogo de caça-níqueis.</span></a></div></section>
-<section class="doc-section" id="utilidade"><div class="section-label">12</div><h2>Utilidade</h2><div class="command-list">
+<section class="doc-section" id="gatilhos"><div class="section-label">07</div><h2>Gatilhos de mensagens</h2><p>Crie regras que acompanham mensagens por texto (contém, exato, início ou final), pessoa, cargo, canal, dias e horário local, além de uma contagem por janela móvel. Cada gatilho executa uma ação: reação, resposta, apagar, advertir, timeout, expulsar, banir ou alterar cargo.</p><div class="command-list"><a href="commands.html#gatilho" class="command-row"><code>/gatilho</code><span>Crie, edite, liste, pause e exclua regras. Em <code>/config → Gatilhos</code>, ajuste a audiência, consulte o resumo e pause/exclua com confirmação.</span></a></div><div class="callout"><strong>Proteções</strong><p>Timeout, expulsão e banimento automáticos ignoram o dono, administradores e membros com Gerenciar Servidor; a hierarquia e as permissões da Nina também são verificadas. Cada membro aciona uma única vez por janela configurada.</p></div></section>
+<section class="doc-section" id="sorteios"><div class="section-label">08</div><h2>Sorteios</h2><div class="command-list"><a href="commands.html#sorteio" class="command-row"><code>/sorteio</code><span>Gerenciamento de sorteios.</span></a></div></section>
+<section class="doc-section" id="logs"><div class="section-label">09</div><h2>Logs</h2><p>O comando <code>/logs</code> está relacionado à configuração dos sistemas de logs do Nina.</p></section>
+<section class="doc-section" id="boasvindas"><div class="section-label">10</div><h2>Boas-vindas</h2><div class="command-list"><a href="commands.html#boasvindas" class="command-row"><code>/boasvindas</code><span>Configuração do sistema de boas-vindas.</span></a></div></section>
+<section class="doc-section" id="autorole"><div class="section-label">11</div><h2>Cargos automáticos</h2><div class="command-list"><a href="commands.html#autorole" class="command-row"><code>/autorole</code><span>Gerenciamento de cargos automáticos.</span></a></div></section>
+<section class="doc-section" id="jogos"><div class="section-label">12</div><h2>Jogos</h2><div class="command-list"><a href="commands.html#coinflip" class="command-row"><code>/coinflip</code><span>Jogo de cara ou coroa.</span></a><a href="commands.html#slots" class="command-row"><code>/slots</code><span>Jogo de caça-níqueis.</span></a></div></section>
+<section class="doc-section" id="utilidade"><div class="section-label">13</div><h2>Utilidade</h2><div class="command-list">
 <a href="commands.html#ajuda" class="command-row"><code>/ajuda</code><span>Consulta comandos e informações.</span></a>
 <a href="commands.html#avatar" class="command-row"><code>/avatar</code><span>Visualiza o avatar.</span></a>
 <a href="commands.html#imagem" class="command-row"><code>/imagem</code><span>Envia uma imagem escolhida por você para um canal.</span></a>
@@ -142,8 +144,8 @@
 <a href="commands.html#serverinfo" class="command-row"><code>/serverinfo</code><span>Exibe informações do servidor.</span></a>
 <a href="commands.html#userinfo" class="command-row"><code>/userinfo</code><span>Exibe informações de um usuário.</span></a>
 </div></section>
-<section class="doc-section" id="servidor"><div class="section-label">13</div><h2>Servidor</h2><div class="command-list"><a href="commands.html#criar-servidor" class="command-row"><code>/criar-servidor</code><span>Ferramenta para criação de servidor.</span></a></div></section>
-<section class="doc-section" id="ajuda"><div class="section-label">14</div><h2>Sistema de ajuda</h2><div class="callout"><strong>💡 Dica</strong><p>Use <code>/ajuda comando:&lt;nome&gt;</code> para consultar detalhes de um comando específico no Discord.</p></div></section>
+<section class="doc-section" id="servidor"><div class="section-label">14</div><h2>Servidor</h2><div class="command-list"><a href="commands.html#criar-servidor" class="command-row"><code>/criar-servidor</code><span>Ferramenta para criação de servidor.</span></a></div></section>
+<section class="doc-section" id="ajuda"><div class="section-label">15</div><h2>Sistema de ajuda</h2><div class="callout"><strong>💡 Dica</strong><p>Use <code>/ajuda comando:&lt;nome&gt;</code> para consultar detalhes de um comando específico no Discord.</p></div></section>
 
 <section class="docs-footer">
   <h2>Precisa de mais detalhes?</h2>

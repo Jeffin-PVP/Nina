@@ -6,6 +6,7 @@ const {
     StringSelectMenuBuilder,
     ChannelSelectMenuBuilder,
     RoleSelectMenuBuilder,
+    UserSelectMenuBuilder,
     ChannelType,
     ContainerBuilder,
     SectionBuilder,
@@ -23,9 +24,11 @@ const AutomodRepository = require("../database/repositories/AutomodRepository");
 const WelcomeRepository = require("../database/repositories/WelcomeRepository");
 const TicketRepository = require("../database/repositories/TicketRepository");
 const FormRepository = require("../database/repositories/FormRepository");
+const MessageTriggerRepository = require("../database/repositories/MessageTriggerRepository");
 const TicketManager = require("./TicketManager");
 const TicketPanelManager = require("./TicketPanelManager");
 const FormManager = require("./FormManager");
+const MessageTriggerManager = require("./MessageTriggerManager");
 const AiProviderManager = require("../ai/AiProviderManager");
 const AutoroleRepository = require("../database/repositories/AutoroleRepository");
 const ServerStatsRepository = require("../database/repositories/ServerStatsRepository");
@@ -65,6 +68,7 @@ const CATEGORY_OPTIONS = [
     { value: "welcome", label: "Boas-vindas", description: "Mensagem e canal de entrada", emoji: E("aceno") },
     { value: "tickets", label: "Tickets", description: "Suporte e atendimento (com IA)", emoji: E("ticket") },
     { value: "forms", label: "Formulários", description: "Criar, configurar e publicar formulários", emoji: E("ui_title") },
+    { value: "triggers", label: "Gatilhos", description: "Ações automáticas por mensagem e frequência", emoji: E("ui_bot") },
     { value: "ai", label: "Inteligência Artificial", description: "Ligar/desligar a IA e usar a sua própria API", emoji: E("ui_bot") },
     { value: "logs", label: "Logs", description: "Registros e auditoria", emoji: E("logs") },
     { value: "autorole", label: "Autoroles", description: "Cargos automáticos e níveis", emoji: E("cargo") },
@@ -179,7 +183,7 @@ const roleMention = id => id ? `<@&${id}>` : NOT_SET;
 
 async function buildHome(interaction) {
     const guildId = interaction.guild.id;
-    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups, globalTranslate, forms] = await Promise.all([
+    const [settings, automod, welcome, tickets, stats, antinuke, lockdown, tempvoice, tempchat, security, voicerec, verification, accountFilter, weeklyReport, backups, globalTranslate, forms, triggers] = await Promise.all([
         GuildRepository.getSettings(guildId),
         AutomodRepository.get(guildId),
         WelcomeRepository.get(guildId),
@@ -196,7 +200,8 @@ async function buildHome(interaction) {
         ServerToolsRepository.getConfig(WeeklyReportManager.TABLE, guildId),
         ServerToolsRepository.listBackups(guildId),
         GlobalTranslateRepository.list(guildId),
-        FormRepository.list(guildId)
+        FormRepository.list(guildId),
+        MessageTriggerRepository.list(guildId)
     ]);
 
     const groups = [
@@ -214,6 +219,7 @@ async function buildHome(interaction) {
             ["Boas-vindas", welcome.enabled],
             ["Tickets", TicketRepository.isConfigured(tickets)],
             ["Formulários", forms.some(form => form.enabled)],
+            ["Gatilhos", triggers.some(trigger => trigger.enabled)],
             ["Logs", !!settings.log_channel && !!settings.logs_enabled],
             ["Economia", settings.economy_enabled]
         ]],
@@ -636,6 +642,107 @@ async function buildForms(interaction, context = null) {
 
     addNav(container, form ? [
         actionButton(`config_form:list:${page}`, "Lista de formulários", E("ui_arrowl"))
+    ] : []);
+    return finish(container);
+}
+
+async function buildTriggers(interaction, context = null) {
+    const guildId = interaction.guild.id;
+    const triggers = await MessageTriggerRepository.list(guildId);
+    const state = context && typeof context === "object" ? context : { triggerId: context };
+    const pageSize = 25;
+    const pageCount = Math.max(1, Math.ceil(triggers.length / pageSize));
+    const page = Math.min(pageCount - 1, Math.max(0, Number(state.page) || 0));
+    const pageTriggers = triggers.slice(page * pageSize, (page + 1) * pageSize);
+    const triggerId = Number(state.triggerId) || null;
+    const trigger = triggers.find(item => item.id === triggerId) || null;
+    const container = card(trigger?.enabled ? ui.COLORS.success : ui.COLORS.brand);
+
+    addHeader(container, "ui_bot", "Gatilhos de mensagens", "Automatize ações por conteúdo, pessoa, cargo, canal, horário e frequência.");
+    addText(container, "Crie ou edite regras detalhadas com `/gatilho criar` e `/gatilho editar`. Aqui você pode acompanhar, pausar, excluir e ajustar os filtros de público.");
+    addRow(container, actionButton("config_trigger:help", "Ajuda dos comandos", E("ui_info")));
+
+    if (!triggers.length) {
+        addText(container, "Nenhum gatilho cadastrado. Use `/gatilho criar` para definir a primeira regra.");
+    } else {
+        addText(container, `**Regras do servidor** · Página ${page + 1}/${pageCount}`);
+        addRow(container, new StringSelectMenuBuilder()
+            .setCustomId(`config_trigger:select:${page}`)
+            .setPlaceholder("Selecionar gatilho")
+            .addOptions(pageTriggers.map(item => ({
+                label: `#${item.id} · ${item.name}`.slice(0, 100),
+                value: String(item.id),
+                description: `${item.enabled ? "Ativo" : "Pausado"} · ${MessageTriggerManager.ACTIONS[item.action] || item.action}`,
+                default: item.id === triggerId
+            }))));
+        if (pageCount > 1) {
+            addRow(container,
+                actionButton(`config_trigger:page:${Math.max(0, page - 1)}`, "Anterior", E("ui_arrowl"), ButtonStyle.Secondary)
+                    .setDisabled(page === 0),
+                actionButton(`config_trigger:page:${Math.min(pageCount - 1, page + 1)}`, "Próxima", E("ui_arrowr"), ButtonStyle.Secondary)
+                    .setDisabled(page === pageCount - 1)
+            );
+        }
+    }
+
+    if (state.confirmDelete && trigger) {
+        addSep(container);
+        addText(container, `⚠️ **Excluir ${trigger.name}?**\nO gatilho e o histórico de frequência serão removidos permanentemente.`);
+        addRow(container,
+            actionButton(`config_trigger:delete_confirm:${trigger.id}:${page}`, "Excluir gatilho", E("ui_trashcan"), ButtonStyle.Danger),
+            actionButton(`config_trigger:delete_cancel:${trigger.id}:${page}`, "Cancelar", E("ui_arrowl"), ButtonStyle.Secondary)
+        );
+    } else if (trigger) {
+        const roleIds = JSON.parse(trigger.role_ids_json || "[]");
+        const channelIds = JSON.parse(trigger.channel_ids_json || "[]");
+        const userIds = JSON.parse(trigger.user_ids_json || "[]");
+        const days = JSON.parse(trigger.schedule_days_json || "[]");
+        const dayNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const schedule = days.length || trigger.schedule_start
+            ? `${days.length ? days.map(day => dayNames[Number(day)]).join(", ") : "Todos os dias"}${trigger.schedule_start ? ` · ${trigger.schedule_start}–${trigger.schedule_end}` : ""} (${trigger.timezone})`
+            : "Sem horário restrito";
+        const audience = [
+            `Cargos: ${roleIds.length ? roleIds.map(id => `<@&${id}>`).join(", ") : "Todos"}`,
+            `Canais: ${channelIds.length ? channelIds.map(id => `<#${id}>`).join(", ") : "Todos"}`,
+            `Pessoas: ${userIds.length ? userIds.map(id => `<@${id}>`).join(", ") : "Todas"}`
+        ].join("\n");
+        const match = trigger.match_mode === "any"
+            ? "Qualquer mensagem"
+            : `${MessageTriggerManager.MATCH_MODES[trigger.match_mode] || trigger.match_mode}: **${ui.clip(trigger.match_text, 180)}**`;
+        const actionValue = trigger.action_value
+            ? `\nValor: ${ui.clip(trigger.action_value, 180)}`
+            : "";
+
+        addSep(container);
+        addText(container,
+            `**#${trigger.id} · ${ui.clip(trigger.name, 80)}** · ${trigger.enabled ? "🟢 Ativo" : "⏸️ Pausado"}\n` +
+            `${match}\n${audience}\n` +
+            `Frequência: **${trigger.count_threshold}** mensagem(ns) em **${trigger.window_seconds}s** · uma ação por janela\n` +
+            `Horário: ${schedule}\n` +
+            `Ação: **${MessageTriggerManager.ACTIONS[trigger.action] || trigger.action}**${actionValue}`
+        );
+        addRow(container,
+            toggleButton(`config_trigger:toggle:${trigger.id}:${page}`, !!trigger.enabled, "Gatilho"),
+            actionButton(`config_trigger:edit:${trigger.id}`, "Editar no comando", E("ui_title")),
+            actionButton(`config_trigger:delete:${trigger.id}:${page}`, "Excluir", E("ui_trashcan"), ButtonStyle.Danger)
+        );
+        addRow(container, new RoleSelectMenuBuilder()
+            .setCustomId(`config_role:trigger_roles:${trigger.id}:${page}`)
+            .setPlaceholder("Filtrar por cargos (vazio = todos)")
+            .setMinValues(0)
+            .setMaxValues(25));
+        addRow(container, channelSelect(`config_channel:trigger_channels:${trigger.id}:${page}`, "Filtrar por canais (vazio = todos)", ChannelType.GuildText, ChannelType.GuildAnnouncement)
+            .setMinValues(0)
+            .setMaxValues(25));
+        addRow(container, new UserSelectMenuBuilder()
+            .setCustomId(`config_user:trigger_users:${trigger.id}:${page}`)
+            .setPlaceholder("Filtrar por pessoas (vazio = todas)")
+            .setMinValues(0)
+            .setMaxValues(25));
+    }
+
+    addNav(container, trigger ? [
+        actionButton(`config_trigger:list:${page}`, "Lista de gatilhos", E("ui_arrowl"))
     ] : []);
     return finish(container);
 }
@@ -1459,6 +1566,7 @@ async function build(interaction, category, context = null) {
         case "welcome": return buildWelcome(interaction);
         case "tickets": return buildTickets(interaction);
         case "forms": return buildForms(interaction, context);
+        case "triggers": return buildTriggers(interaction, context);
         case "ai": return buildAi(interaction);
         case "logs": return buildLogs(interaction);
         case "autorole": return buildAutorole(interaction);

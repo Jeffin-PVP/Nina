@@ -185,6 +185,13 @@ const commands = [
         description: "Cria e publica formulários; configure-os pelo painel /config."
     },
 
+    {
+        name: "/gatilho",
+        category: "Comunidade",
+        icon: "⚡",
+        description: "Automatiza ações por mensagens, cargos, canais, horários e frequência."
+    },
+
 
     // =====================================================
     // UTILIDADE

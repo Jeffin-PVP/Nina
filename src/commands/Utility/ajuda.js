@@ -24,6 +24,7 @@ const CATEGORY_ICONS = {
     "Inteligência Artificial": E("ui_bot"),
     "Boas-vindas": E("aceno"),
     "Cargos automáticos": E("cargo"),
+    "Comunidade": E("ui_users"),
     "Servidor": E("server"),
     "Geral": E("ui_pin"),
     "Voz": E("voz")
