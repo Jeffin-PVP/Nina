@@ -169,6 +169,184 @@ class EconomyRepository {
         }
     }
 
+    static async applyGameWalletDelta(userId, delta, type, description) {
+        if (!Number.isSafeInteger(delta) || delta === 0 || !type) {
+            throw new TypeError("Movimentação de jogo inválida.");
+        }
+
+        await this.ensureGlobalUser(userId);
+        const db = database.db;
+        const amount = Math.abs(delta);
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const result = delta > 0
+                ? db.prepare("UPDATE economy_global_users SET wallet = wallet + ? WHERE user_id = ? AND wallet <= ?")
+                    .run(amount, userId, Number.MAX_SAFE_INTEGER - amount)
+                : db.prepare("UPDATE economy_global_users SET wallet = wallet - ? WHERE user_id = ? AND wallet >= ?")
+                    .run(amount, userId, amount);
+
+            if (Number(result.changes) !== 1) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+
+            db.prepare(
+                "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, ?, ?)"
+            ).run(userId, delta, type, description || null);
+            const account = db.prepare("SELECT wallet FROM economy_global_users WHERE user_id = ?").get(userId);
+            db.exec("COMMIT");
+            return { success: true, wallet: account.wallet };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async settleBattle(winnerId, loserId, bet, isDraw = false) {
+        if (winnerId === loserId || !Number.isSafeInteger(bet) || bet <= 0) {
+            throw new TypeError("Liquidação de batalha inválida.");
+        }
+
+        await this.ensureGlobalUser(winnerId);
+        await this.ensureGlobalUser(loserId);
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const payout = isDraw ? bet : bet * 2;
+            const winners = isDraw ? [winnerId, loserId] : [winnerId];
+            for (const userId of winners) {
+                const result = db.prepare(
+                    "UPDATE economy_global_users SET wallet = wallet + ? WHERE user_id = ? AND wallet <= ?"
+                ).run(payout, userId, Number.MAX_SAFE_INTEGER - payout);
+                if (Number(result.changes) !== 1) {
+                    db.exec("ROLLBACK");
+                    return { success: false };
+                }
+                db.prepare(
+                    "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, ?, ?)"
+                ).run(
+                    userId,
+                    payout,
+                    isDraw ? "BATTLE_REFUND" : "BATTLE_WIN",
+                    isDraw ? "Empate: aposta devolvida" : `Vitória na batalha contra ${loserId}`
+                );
+            }
+            db.exec("COMMIT");
+            return { success: true, payout };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async enterJackpot(guildId, roundId, userId, amount) {
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+            throw new TypeError("Entrada de jackpot inválida.");
+        }
+        await this.ensureGlobalUser(userId);
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const debit = db.prepare(
+                "UPDATE economy_global_users SET wallet = wallet - ? WHERE user_id = ? AND wallet >= ?"
+            ).run(amount, userId, amount);
+            if (Number(debit.changes) !== 1) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+            db.prepare(
+                "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, 'JACKPOT_BET', ?)"
+            ).run(userId, -amount, `Entrada no jackpot: ${amount} Níqueis`);
+            db.prepare(
+                "INSERT INTO economy_jackpot_entries (round_id, guild_id, user_id, amount) VALUES (?, ?, ?, ?)"
+            ).run(roundId, guildId, userId, amount);
+            db.exec("COMMIT");
+            return { success: true };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async settleJackpot(roundId, winnerId) {
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const entries = db.prepare(
+                "SELECT user_id, amount FROM economy_jackpot_entries WHERE round_id = ?"
+            ).all(roundId);
+            const payout = entries.reduce((sum, entry) => sum + Number(entry.amount), 0);
+            if (!entries.length || !Number.isSafeInteger(payout)
+                || !entries.some(entry => entry.user_id === winnerId)) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+
+            const credit = db.prepare(
+                "UPDATE economy_global_users SET wallet = wallet + ? WHERE user_id = ? AND wallet <= ?"
+            ).run(payout, winnerId, Number.MAX_SAFE_INTEGER - payout);
+            if (Number(credit.changes) !== 1) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+            db.prepare(
+                "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, 'JACKPOT_WIN', ?)"
+            ).run(winnerId, payout, `Jackpot ganho entre ${entries.length} participantes`);
+            db.prepare("DELETE FROM economy_jackpot_entries WHERE round_id = ?").run(roundId);
+            db.exec("COMMIT");
+            return { success: true, payout, participants: entries.length };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async refundJackpotRound(roundId, description = "Jackpot cancelado; aposta devolvida") {
+        const db = database.db;
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const entries = db.prepare(
+                "SELECT user_id, amount FROM economy_jackpot_entries WHERE round_id = ?"
+            ).all(roundId);
+            if (!entries.length) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+            for (const entry of entries) {
+                const amount = Number(entry.amount);
+                const credit = db.prepare(
+                    "UPDATE economy_global_users SET wallet = wallet + ? WHERE user_id = ? AND wallet <= ?"
+                ).run(amount, entry.user_id, Number.MAX_SAFE_INTEGER - amount);
+                if (Number(credit.changes) !== 1) {
+                    db.exec("ROLLBACK");
+                    return { success: false };
+                }
+                db.prepare(
+                    "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, 'JACKPOT_REFUND', ?)"
+                ).run(entry.user_id, amount, description);
+            }
+            db.prepare("DELETE FROM economy_jackpot_entries WHERE round_id = ?").run(roundId);
+            db.exec("COMMIT");
+            return { success: true, participants: entries.length };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
+    static async refundInterruptedJackpots() {
+        const rounds = await database.all(
+            "SELECT DISTINCT round_id FROM economy_jackpot_entries"
+        );
+        for (const { round_id: roundId } of rounds) {
+            const refund = await this.refundJackpotRound(roundId, "Jackpot interrompido por reinício; aposta devolvida");
+            if (!refund.success) {
+                throw new Error(`Não foi possível devolver as apostas do jackpot interrompido ${roundId}.`);
+            }
+        }
+        return rounds.length;
+    }
+
     static async getGuildLevelLeaderboard(guildId, limit = 10) {
         return database.all(
             `SELECT user_id, xp, level

@@ -13,6 +13,8 @@ const PlanManager = require("../managers/PlanManager");
 const PlanRepository = require("../database/repositories/PlanRepository");
 const Plans = require("../config/plans");
 const AiRepository = require("../database/repositories/AiRepository");
+const EconomyRepository = require("../database/repositories/EconomyRepository");
+const database = require("../database/database");
 
 const SNOWFLAKE_ID = /^\d{17,20}$/;
 
@@ -29,6 +31,132 @@ module.exports = (client) => {
 
     // Tudo abaixo daqui exige token válido
     router.use(requireAuth);
+
+    /*
+    =========================
+        ECONOMIA GLOBAL
+    =========================
+    */
+
+    router.get("/economy", async (req, res) => {
+        const search = String(req.query.search || "").trim();
+        const rawOffset = String(req.query.offset ?? "0");
+        const offset = Number(rawOffset);
+        if (search && !/^\d{1,20}$/.test(search)) {
+            return res.status(400).json({ error: "Pesquise pelo início do ID numérico do usuário." });
+        }
+        if (!/^\d+$/.test(rawOffset) || !Number.isSafeInteger(offset)) {
+            return res.status(400).json({ error: "Página inválida." });
+        }
+
+        try {
+            const stats = await database.get(`
+                SELECT COUNT(*) AS users,
+                       COALESCE(SUM(wallet), 0) AS wallet,
+                       COALESCE(SUM(bank), 0) AS bank,
+                       COALESCE(SUM(wallet + bank), 0) AS totalWealth
+                FROM economy_global_users
+            `);
+            const filter = search ? "WHERE user_id LIKE ?" : "";
+            const params = search ? [`${search}%`] : [];
+            const count = await database.get(
+                `SELECT COUNT(*) AS total FROM economy_global_users ${filter}`, params
+            );
+            const users = await database.all(`
+                SELECT user_id, wallet, bank, wallet + bank AS total
+                FROM economy_global_users ${filter}
+                ORDER BY total DESC, user_id ASC
+                LIMIT 50 OFFSET ?
+            `, [...params, offset]);
+            const transactions = await database.all(`
+                SELECT user_id, amount,
+                       CASE type
+                           WHEN 'OWNER_ADD' THEN 'Adição pelo dono'
+                           WHEN 'OWNER_REMOVE' THEN 'Retirada pelo dono'
+                           WHEN 'PAY' THEN 'Transferência'
+                           WHEN 'DAILY' THEN 'Daily'
+                           WHEN 'WORK' THEN 'Trabalho'
+                           WHEN 'COINFLIP' THEN 'Cara ou coroa'
+                           WHEN 'SLOTS' THEN 'Caça-níquel'
+                           WHEN 'BLACKJACK_BET' THEN 'Blackjack · aposta'
+                           WHEN 'BLACKJACK_WIN' THEN 'Blackjack · vitória'
+                           WHEN 'BLACKJACK_NATURAL' THEN 'Blackjack · natural'
+                           WHEN 'BLACKJACK_PUSH' THEN 'Blackjack · empate'
+                           WHEN 'ROULETTE_BET' THEN 'Roleta · aposta'
+                           WHEN 'ROULETTE_WIN' THEN 'Roleta · prêmio'
+                           WHEN 'DICE_BET' THEN 'Dado · aposta'
+                           WHEN 'DICE_WIN' THEN 'Dado · prêmio'
+                           WHEN 'BATTLE_BET' THEN 'Batalha · aposta'
+                           WHEN 'BATTLE_REFUND' THEN 'Batalha · devolução'
+                           WHEN 'BATTLE_WIN' THEN 'Batalha · prêmio'
+                           WHEN 'JACKPOT_BET' THEN 'Jackpot · entrada'
+                           WHEN 'JACKPOT_REFUND' THEN 'Jackpot · devolução'
+                           WHEN 'JACKPOT_WIN' THEN 'Jackpot · prêmio'
+                           WHEN 'MINES_BET' THEN 'Mines · aposta'
+                           WHEN 'MINES_REFUND' THEN 'Mines · devolução'
+                           WHEN 'MINES_WIN' THEN 'Mines · saque'
+                           WHEN 'CRASH_BET' THEN 'Crash · aposta'
+                           WHEN 'CRASH_WIN' THEN 'Crash · saque'
+                           WHEN 'CRASH_AUTO_CASHOUT' THEN 'Crash · saque automático'
+                           ELSE type
+                       END AS type,
+                       description, created_at
+                FROM economy_transactions
+                ORDER BY id DESC
+                LIMIT 30
+            `);
+
+            res.json({
+                stats: {
+                    users: Number(stats.users || 0),
+                    wallet: Number(stats.wallet || 0),
+                    bank: Number(stats.bank || 0),
+                    totalWealth: Number(stats.totalWealth || 0)
+                },
+                users,
+                total: Number(count.total || 0),
+                offset,
+                hasMore: offset + users.length < Number(count.total || 0),
+                transactions
+            });
+        } catch (error) {
+            console.error("[Dashboard/Economia global]", error);
+            res.status(500).json({ error: "Não foi possível carregar a economia global." });
+        }
+    });
+
+    router.post("/economy/users/:userId/adjust", async (req, res) => {
+        const userId = String(req.params.userId || "");
+        const action = req.body?.action;
+        const amount = req.body?.amount;
+        const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+
+        if (!/^\d{17,20}$/.test(userId)) {
+            return res.status(400).json({ error: "ID de usuário inválido." });
+        }
+        if (!["add", "remove"].includes(action)) {
+            return res.status(400).json({ error: "Escolha adicionar ou retirar moedas." });
+        }
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) {
+            return res.status(400).json({ error: "O valor deve ser um inteiro entre 1 e 1.000.000.000." });
+        }
+        if (reason.length > 200) {
+            return res.status(400).json({ error: "O motivo deve ter no máximo 200 caracteres." });
+        }
+
+        try {
+            const result = await EconomyRepository.adjustGlobalBalance(
+                userId, action, amount, process.env.OWNER_ID || "dashboard", reason
+            );
+            if (!result.success) {
+                return res.status(409).json({ error: "Saldo insuficiente para retirar esse valor." });
+            }
+            res.json({ ok: true, userId, wallet: result.wallet });
+        } catch (error) {
+            console.error("[Dashboard/Economia global] Falha ao ajustar saldo:", error);
+            res.status(500).json({ error: "Não foi possível ajustar o saldo." });
+        }
+    });
 
     /*
     =========================

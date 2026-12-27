@@ -5,6 +5,9 @@ function setResultado(el,estado,texto){el.textContent=texto||"";if(estado&&texto
     const API = "/api/dashboard";
 
     let token = localStorage.getItem("nina_dashboard_token") || null;
+    let economiaGlobalOffset = 0;
+    let economiaGlobalBusca = "";
+    let carregandoEconomiaGlobal = false;
 
     /*
     =========================
@@ -136,6 +139,7 @@ function setResultado(el,estado,texto){el.textContent=texto||"";if(estado&&texto
                 document.getElementById("limite-ia-id").focus();
                 carregarUsuariosLimiteIA();
             }
+            if (alvo === "economia-global") carregarEconomiaGlobal();
             if (alvo === "planos") carregarPlanos();
             if (alvo === "status") carregarStatus();
             if (alvo === "comunicados") carregarHistoricoComunicados();
@@ -1068,6 +1072,157 @@ function setResultado(el,estado,texto){el.textContent=texto||"";if(estado&&texto
 
         }
 
+    });
+
+    /*
+    =========================
+        ECONOMIA GLOBAL
+    =========================
+    */
+
+    const listaEconomiaGlobal = document.getElementById("lista-economia-global");
+    const btnMaisEconomiaGlobal = document.getElementById("btn-mais-economia-global");
+    const economiaGlobalResultado = document.getElementById("economia-global-resultado");
+
+    async function carregarEconomiaGlobal(append = false) {
+        if (carregandoEconomiaGlobal) return;
+        carregandoEconomiaGlobal = true;
+        if (!append) {
+            economiaGlobalOffset = 0;
+            listaEconomiaGlobal.innerHTML = `<p class="carregando">Carregando...</p>`;
+        }
+        btnMaisEconomiaGlobal.disabled = true;
+
+        try {
+            const query = new URLSearchParams({
+                search: economiaGlobalBusca,
+                offset: String(economiaGlobalOffset)
+            });
+            const data = await api(`/economy?${query}`);
+            document.getElementById("economia-global-cards").innerHTML = [
+                ["Contas", data.stats.users],
+                ["Patrimônio total", data.stats.totalWealth],
+                ["Em carteiras", data.stats.wallet],
+                ["Em bancos", data.stats.bank]
+            ].map(([label, amount]) =>
+                `<div class="stat-card"><span class="stat-label">${label}</span><span class="stat-valor">${Number(amount || 0).toLocaleString("pt-BR")}</span></div>`
+            ).join("");
+
+            if (!append) listaEconomiaGlobal.innerHTML = "";
+            if (!append && data.users.length === 0) {
+                listaEconomiaGlobal.innerHTML = `<p class="carregando">Nenhuma conta encontrada.</p>`;
+            }
+            for (const user of data.users) {
+                const item = document.createElement("div");
+                item.className = "servidor-item";
+                item.innerHTML = `
+                    <div class="servidor-info">
+                        <div class="servidor-nome">${escapeHtml(user.user_id)}</div>
+                        <div class="servidor-meta">Carteira ${Number(user.wallet || 0).toLocaleString("pt-BR")} · Banco ${Number(user.bank || 0).toLocaleString("pt-BR")}</div>
+                    </div>
+                    <div class="servidor-acoes">
+                        <strong>${Number(user.total || 0).toLocaleString("pt-BR")}</strong>
+                        <button class="btn-secundario" type="button" data-economia-global-select="${escapeHtml(user.user_id)}">Selecionar</button>
+                    </div>`;
+                listaEconomiaGlobal.append(item);
+            }
+            economiaGlobalOffset += data.users.length;
+            btnMaisEconomiaGlobal.classList.toggle("oculto", !data.hasMore);
+
+            const nomesTransacoes = {
+                OWNER_ADD: "Adição pelo dono", OWNER_REMOVE: "Retirada pelo dono",
+                PAY: "Transferência", DAILY: "Daily", WORK: "Trabalho",
+                COINFLIP: "Cara ou coroa", SLOTS: "Caça-níquel",
+                BLACKJACK_BET: "Blackjack · aposta", BLACKJACK_WIN: "Blackjack · vitória",
+                BLACKJACK_NATURAL: "Blackjack · natural", BLACKJACK_PUSH: "Blackjack · empate",
+                ROULETTE_BET: "Roleta · aposta", ROULETTE_WIN: "Roleta · prêmio",
+                DICE_BET: "Dado · aposta", DICE_WIN: "Dado · prêmio",
+                BATTLE_BET: "Batalha · aposta", BATTLE_REFUND: "Batalha · devolução",
+                BATTLE_WIN: "Batalha · prêmio", JACKPOT_BET: "Jackpot · entrada",
+                JACKPOT_REFUND: "Jackpot · devolução", JACKPOT_WIN: "Jackpot · prêmio",
+                MINES_BET: "Mines · aposta", MINES_REFUND: "Mines · devolução",
+                MINES_WIN: "Mines · saque", CRASH_BET: "Crash · aposta",
+                CRASH_WIN: "Crash · saque", CRASH_AUTO_CASHOUT: "Crash · saque automático"
+            };
+            const transacoes = document.getElementById("lista-transacoes-economia-global");
+            transacoes.innerHTML = data.transactions.length
+                ? data.transactions.map(item => {
+                    const amount = Number(item.amount);
+                    return `<div class="servidor-item">
+                        <div class="servidor-info">
+                            <div class="servidor-nome">${escapeHtml(nomesTransacoes[item.type] || item.type)} · ${escapeHtml(item.user_id)}</div>
+                            <div class="servidor-meta">${escapeHtml(item.description || "")} · ${new Date(item.created_at).toLocaleString("pt-BR")}</div>
+                        </div>
+                        <strong>${amount > 0 ? "+" : ""}${amount.toLocaleString("pt-BR")}</strong>
+                    </div>`;
+                }).join("")
+                : `<p class="carregando">Ainda não há transações registradas.</p>`;
+        } catch (error) {
+            if (!append) listaEconomiaGlobal.innerHTML = `<p class="carregando">${escapeHtml(error.message)}</p>`;
+            setResultado(economiaGlobalResultado, "erro", error.message);
+        } finally {
+            carregandoEconomiaGlobal = false;
+            btnMaisEconomiaGlobal.disabled = false;
+        }
+    }
+
+    listaEconomiaGlobal.addEventListener("click", event => {
+        const button = event.target.closest("button[data-economia-global-select]");
+        if (!button) return;
+        document.getElementById("economia-global-id").value = button.dataset.economiaGlobalSelect;
+        document.getElementById("economia-global-quantidade").focus();
+    });
+
+    document.getElementById("form-buscar-economia-global").addEventListener("submit", event => {
+        event.preventDefault();
+        economiaGlobalBusca = document.getElementById("economia-global-busca").value.trim();
+        carregarEconomiaGlobal();
+    });
+
+    document.getElementById("btn-limpar-busca-economia-global").addEventListener("click", () => {
+        document.getElementById("economia-global-busca").value = "";
+        economiaGlobalBusca = "";
+        carregarEconomiaGlobal();
+    });
+
+    document.getElementById("btn-atualizar-economia-global").addEventListener("click", () => {
+        carregarEconomiaGlobal();
+    });
+
+    btnMaisEconomiaGlobal.addEventListener("click", () => carregarEconomiaGlobal(true));
+
+    document.getElementById("form-ajustar-economia-global").addEventListener("submit", async event => {
+        event.preventDefault();
+        const userId = document.getElementById("economia-global-id").value.trim();
+        const action = document.getElementById("economia-global-acao").value;
+        const amount = Number(document.getElementById("economia-global-quantidade").value);
+        const reason = document.getElementById("economia-global-motivo").value.trim();
+        if (!/^\d{17,20}$/.test(userId) || !Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) {
+            setResultado(economiaGlobalResultado, "erro", "Informe um ID Discord e uma quantidade inteira válida.");
+            return;
+        }
+        if (!confirm(`${action === "add" ? "Adicionar" : "Retirar"} ${amount.toLocaleString("pt-BR")} Níqueis ${action === "add" ? "para" : "de"} ${userId}?`)) return;
+
+        const button = event.currentTarget.querySelector("button[type='submit']");
+        button.disabled = true;
+        try {
+            const data = await api(`/economy/users/${encodeURIComponent(userId)}/adjust`, {
+                method: "POST",
+                body: { action, amount, reason }
+            });
+            setResultado(
+                economiaGlobalResultado,
+                "ok",
+                `Ajuste aplicado. Carteira atual: ${Number(data.wallet).toLocaleString("pt-BR")} Níqueis.`
+            );
+            document.getElementById("economia-global-quantidade").value = "";
+            document.getElementById("economia-global-motivo").value = "";
+            await carregarEconomiaGlobal();
+        } catch (error) {
+            setResultado(economiaGlobalResultado, "erro", error.message);
+        } finally {
+            button.disabled = false;
+        }
     });
 
 

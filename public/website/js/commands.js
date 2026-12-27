@@ -71,6 +71,48 @@ const commands = [
     },
 
     {
+        name: "/roulette",
+        category: "Jogos",
+        icon: "🎡",
+        description: "Aposte em uma cor, paridade ou número na roleta."
+    },
+
+    {
+        name: "/dice",
+        category: "Jogos",
+        icon: "🎲",
+        description: "Aposte no resultado de um dado de seis lados."
+    },
+
+    {
+        name: "/battle",
+        category: "Jogos",
+        icon: "⚔️",
+        description: "Desafie alguém para pedra, papel e tesoura valendo Níqueis."
+    },
+
+    {
+        name: "/jackpot",
+        category: "Jogos",
+        icon: "🏆",
+        description: "Entre no pote coletivo do servidor e concorra às apostas."
+    },
+
+    {
+        name: "/mines",
+        category: "Jogos",
+        icon: "💣",
+        description: "Encontre casas seguras e saque antes de acertar uma mina."
+    },
+
+    {
+        name: "/crash",
+        category: "Jogos",
+        icon: "📈",
+        description: "Saque a aposta antes de o multiplicador quebrar."
+    },
+
+    {
         name: "/coinflip",
         category: "Jogos",
         icon: "🎮",

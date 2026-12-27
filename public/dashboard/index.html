@@ -60,6 +60,7 @@
                 <button class="nav-item" data-secao="servidores">Servidores</button>
                 <button class="nav-item" data-secao="usuarios-banidos">Usuários banidos</button>
                 <button class="nav-item" data-secao="limites-ia">Limites de IA</button>
+                <button class="nav-item" data-secao="economia-global">Economia global</button>
                 <button class="nav-item" data-secao="planos">Planos</button>
                 <button class="nav-item" data-secao="status">Status do bot</button>
                 <button class="nav-item" data-secao="comunicados">Comunicados</button>
@@ -190,6 +191,66 @@
                         <p class="carregando">Carregando...</p>
                     </div>
                     <button type="button" id="btn-mais-usuarios-limite-ia" class="btn-secundario oculto">Carregar mais</button>
+
+                </section>
+
+                <!-- ===================== ECONOMIA GLOBAL ===================== -->
+                <section id="secao-economia-global" class="secao oculto">
+
+                    <div class="section-head">
+                        <div>
+                            <h2>Economia global</h2>
+                            <p class="secao-sub">Consulte saldos e transações globais e ajuste a carteira de qualquer usuário. Os ajustes ficam auditados.</p>
+                        </div>
+                        <button type="button" id="btn-atualizar-economia-global" class="btn-secundario">Atualizar</button>
+                    </div>
+
+                    <div class="grid-stats" id="economia-global-cards">
+                        <div class="stat-card"><span class="stat-label">Contas</span><span class="stat-valor">—</span></div>
+                        <div class="stat-card"><span class="stat-label">Patrimônio total</span><span class="stat-valor">—</span></div>
+                        <div class="stat-card"><span class="stat-label">Em carteiras</span><span class="stat-valor">—</span></div>
+                        <div class="stat-card"><span class="stat-label">Em bancos</span><span class="stat-valor">—</span></div>
+                    </div>
+
+                    <h3 class="subtitulo">Contas globais</h3>
+                    <form id="form-buscar-economia-global" class="form-vertical">
+                        <label for="economia-global-busca">Buscar pelo início do ID do usuário</label>
+                        <input type="text" id="economia-global-busca" inputmode="numeric" maxlength="20" placeholder="Ex.: 123456789012345678">
+                        <div class="acoes-linha">
+                            <button type="submit" class="btn-primario">Pesquisar</button>
+                            <button type="button" id="btn-limpar-busca-economia-global" class="btn-secundario">Limpar busca</button>
+                        </div>
+                    </form>
+                    <div id="lista-economia-global" class="lista-servidores">
+                        <p class="carregando">Carregando...</p>
+                    </div>
+                    <button type="button" id="btn-mais-economia-global" class="btn-secundario oculto">Carregar mais</button>
+
+                    <h3 class="subtitulo">Ajustar saldo da carteira</h3>
+                    <form id="form-ajustar-economia-global" class="form-vertical">
+                        <label for="economia-global-id">ID do usuário</label>
+                        <input type="text" id="economia-global-id" inputmode="numeric" maxlength="20" placeholder="ID Discord" required>
+
+                        <label for="economia-global-acao">Ação</label>
+                        <select id="economia-global-acao">
+                            <option value="add">Adicionar Níqueis</option>
+                            <option value="remove">Retirar Níqueis</option>
+                        </select>
+
+                        <label for="economia-global-quantidade">Quantidade</label>
+                        <input type="number" id="economia-global-quantidade" min="1" max="1000000000" step="1" placeholder="Quantidade inteira" required>
+
+                        <label for="economia-global-motivo">Motivo (opcional)</label>
+                        <input type="text" id="economia-global-motivo" maxlength="200" placeholder="Motivo do ajuste">
+
+                        <button type="submit" class="btn-primario">Aplicar ajuste</button>
+                    </form>
+                    <div id="economia-global-resultado" class="resultado-broadcast"></div>
+
+                    <h3 class="subtitulo">Atividade recente</h3>
+                    <div id="lista-transacoes-economia-global" class="lista-servidores">
+                        <p class="carregando">Carregando...</p>
+                    </div>
 
                 </section>
 

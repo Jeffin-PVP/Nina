@@ -26,7 +26,7 @@
                     <div class="eyebrow">NINA / PAINEL</div>
                     <h1>Seus servidores</h1>
                     <p>Escolha onde você quer configurar a Nina.</p>
-                </div><div class="top-actions"><button id="btn-picker-owner-economy" class="btn secondary hidden">Economia global</button><button id="btn-sair-picker" class="btn ghost">Sair</button></div>
+                </div><div class="top-actions"><button id="btn-sair-picker" class="btn ghost">Sair</button></div>
             </div>
             <div id="lista-picker" class="server-grid">
                 <div class="loading">Carregando...</div>
@@ -82,7 +82,6 @@
                             src="icons/tempvoice.svg?v=5" alt=""></span> Gravação de calls</button>
                 <button class="nav-item" data-section="economia"><span class="nav-icon"><img src="icons/economy.svg?v=5"
                             alt=""></span> Economia & XP</button>
-                <button id="nav-owner-economy" class="nav-item hidden" data-section="owner-economy"><span class="nav-icon"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg></span> Economia global (dono)</button>
                 <button class="nav-item" data-section="sorteios"><span class="nav-icon"><img
                             src="icons/giveaway.svg?v=5" alt=""></span> Sorteios</button>
                 <div class="sidebar-title">FERRAMENTAS</div>
@@ -792,74 +791,6 @@
                             </div><button id="btn-refresh-economy" class="btn ghost">Atualizar</button>
                         </div>
                         <div id="economy-ranking" class="list"></div>
-                    </div>
-                </section>
-                <section id="secao-owner-economy" class="section hidden">
-                    <div class="section-head">
-                        <div>
-                            <div class="eyebrow">PAINEL DO DONO</div>
-                            <h2>Controle global da economia</h2>
-                            <p>Consulte saldos globais e faça ajustes auditados na carteira de qualquer usuário.</p>
-                        </div>
-                        <button id="btn-owner-economy-refresh" class="btn ghost">Atualizar</button>
-                    </div>
-                    <div class="stats-grid mini" id="owner-economy-cards"></div>
-                    <div class="panel">
-                        <div class="panel-head">
-                            <div>
-                                <h3>Contas globais</h3>
-                                <p>Pesquise pelo início do ID do usuário ou navegue pela lista.</p>
-                            </div>
-                        </div>
-                        <form id="owner-economy-search" class="inline-form">
-                            <div class="field" style="flex:1;margin:0">
-                                <label for="owner-economy-query">ID do usuário</label>
-                                <input id="owner-economy-query" type="text" inputmode="numeric" maxlength="20" placeholder="Ex.: 123456789012345678">
-                            </div>
-                            <button class="btn secondary" type="submit">Pesquisar</button>
-                        </form>
-                        <div id="owner-economy-users" class="list"></div>
-                        <button id="btn-owner-economy-more" class="btn ghost hidden" type="button">Carregar mais</button>
-                    </div>
-                    <div class="panel">
-                        <div class="panel-head">
-                            <div>
-                                <h3>Ajustar saldo</h3>
-                                <p>Os ajustes ficam registrados no histórico da economia.</p>
-                            </div>
-                        </div>
-                        <div class="grid-2">
-                            <div class="field">
-                                <label for="owner-economy-user">ID do usuário</label>
-                                <input id="owner-economy-user" type="text" inputmode="numeric" maxlength="20" placeholder="ID Discord">
-                            </div>
-                            <div class="field">
-                                <label for="owner-economy-action">Ação</label>
-                                <select id="owner-economy-action">
-                                    <option value="add">Adicionar Níqueis</option>
-                                    <option value="remove">Retirar Níqueis</option>
-                                </select>
-                            </div>
-                            <div class="field">
-                                <label for="owner-economy-amount">Quantidade</label>
-                                <input id="owner-economy-amount" type="number" min="1" max="1000000000" step="1" placeholder="Quantidade inteira">
-                            </div>
-                            <div class="field">
-                                <label for="owner-economy-reason">Motivo (opcional)</label>
-                                <input id="owner-economy-reason" type="text" maxlength="200" placeholder="Motivo do ajuste">
-                            </div>
-                        </div>
-                        <button id="btn-owner-economy-adjust" class="btn primary" type="button">Aplicar ajuste</button>
-                        <div id="owner-economy-feedback" class="feedback"></div>
-                    </div>
-                    <div class="panel">
-                        <div class="panel-head">
-                            <div>
-                                <h3>Atividade recente</h3>
-                                <p>Últimas transações registradas na economia global.</p>
-                            </div>
-                        </div>
-                        <div id="owner-economy-transactions" class="list"></div>
                     </div>
                 </section>
                 <section id="secao-sorteios" class="section hidden">
