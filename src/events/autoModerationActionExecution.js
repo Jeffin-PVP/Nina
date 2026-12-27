@@ -18,6 +18,8 @@ module.exports = {
 
     async execute(execution) {
 
+        if (!execution?.guild || !execution.client?.user) return;
+
         const { guild, client } = execution;
 
         const rule = execution.autoModerationRule
