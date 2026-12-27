@@ -303,6 +303,87 @@ module.exports = (client) => {
 
     });
 
+    function requireBotOwner(req, res, next) {
+        if (req.painelSessao.user.isOwner === true) return next();
+        return res.status(403).json({ error: "Somente o dono da Nina pode gerenciar a economia global." });
+    }
+
+    router.get("/owner/economy", requireBotOwner, async (req, res) => {
+        const search = String(req.query.search || "").trim();
+        const offset = Number(req.query.offset || 0);
+        if (search && !/^\d{1,20}$/.test(search)) {
+            return res.status(400).json({ error: "Pesquise pelo ID numérico do usuário." });
+        }
+        if (!Number.isSafeInteger(offset) || offset < 0) {
+            return res.status(400).json({ error: "Página inválida." });
+        }
+
+        const stats = await database.get(`
+            SELECT COUNT(*) AS users,
+                   COALESCE(SUM(wallet), 0) AS wallet,
+                   COALESCE(SUM(bank), 0) AS bank,
+                   COALESCE(SUM(wallet + bank), 0) AS totalWealth
+            FROM economy_global_users
+        `);
+        const filter = search ? "WHERE user_id LIKE ?" : "";
+        const params = search ? [`${search}%`] : [];
+        const count = await database.get(`SELECT COUNT(*) AS total FROM economy_global_users ${filter}`, params);
+        const users = await database.all(`
+            SELECT user_id, wallet, bank, wallet + bank AS total
+            FROM economy_global_users ${filter}
+            ORDER BY total DESC, user_id ASC
+            LIMIT 50 OFFSET ?
+        `, [...params, offset]);
+        const transactions = await database.all(`
+            SELECT user_id, amount, type, description, created_at
+            FROM economy_transactions
+            ORDER BY id DESC
+            LIMIT 30
+        `);
+
+        res.json({
+            stats: {
+                users: Number(stats.users || 0),
+                wallet: Number(stats.wallet || 0),
+                bank: Number(stats.bank || 0),
+                totalWealth: Number(stats.totalWealth || 0)
+            },
+            users,
+            total: Number(count.total || 0),
+            offset,
+            hasMore: offset + users.length < Number(count.total || 0),
+            transactions
+        });
+    });
+
+    router.post("/owner/economy/users/:userId/adjust", requireBotOwner, async (req, res) => {
+        const userId = String(req.params.userId || "");
+        const action = req.body?.action;
+        const amount = req.body?.amount;
+        const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+
+        if (!/^\d{17,20}$/.test(userId)) {
+            return res.status(400).json({ error: "ID de usuário inválido." });
+        }
+        if (!["add", "remove"].includes(action)) {
+            return res.status(400).json({ error: "Escolha adicionar ou retirar moedas." });
+        }
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) {
+            return res.status(400).json({ error: "O valor deve ser um inteiro entre 1 e 1.000.000.000." });
+        }
+        if (reason.length > 200) {
+            return res.status(400).json({ error: "O motivo deve ter no máximo 200 caracteres." });
+        }
+
+        const result = await EconomyRepository.adjustGlobalBalance(
+            userId, action, amount, req.painelSessao.user.id, reason
+        );
+        if (!result.success) {
+            return res.status(409).json({ error: "Saldo insuficiente para retirar esse valor." });
+        }
+        res.json({ ok: true, userId, wallet: result.wallet });
+    });
+
     /*
     =========================
         A PARTIR DAQUI, PRECISA TER ACESSO AO SERVIDOR

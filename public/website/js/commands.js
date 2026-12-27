@@ -64,6 +64,13 @@ const commands = [
     // =====================================================
 
     {
+        name: "/blackjack",
+        category: "Jogos",
+        icon: "🃏",
+        description: "Jogue blackjack contra a Nina e aposte Níqueis."
+    },
+
+    {
         name: "/coinflip",
         category: "Jogos",
         icon: "🎮",

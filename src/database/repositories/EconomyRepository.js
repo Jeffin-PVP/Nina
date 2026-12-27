@@ -133,6 +133,42 @@ class EconomyRepository {
         return database.all(`SELECT user_id, wallet, bank, (wallet + bank) AS total FROM economy_global_users ORDER BY total DESC LIMIT ?`, [limit]);
     }
 
+    static async adjustGlobalBalance(userId, action, amount, actorId, reason) {
+        if (!Number.isSafeInteger(amount) || amount <= 0 || !["add", "remove"].includes(action)) {
+            throw new TypeError("Ajuste econômico inválido.");
+        }
+
+        await this.ensureGlobalUser(userId);
+        const db = database.db;
+        const signedAmount = action === "add" ? amount : -amount;
+        const type = action === "add" ? "OWNER_ADD" : "OWNER_REMOVE";
+        const description = `${reason || "Ajuste pelo painel do dono"} (por ${actorId})`;
+
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const result = action === "add"
+                ? db.prepare("UPDATE economy_global_users SET wallet = wallet + ? WHERE user_id = ? AND wallet <= ?")
+                    .run(amount, userId, Number.MAX_SAFE_INTEGER - amount)
+                : db.prepare("UPDATE economy_global_users SET wallet = wallet - ? WHERE user_id = ? AND wallet >= ?")
+                    .run(amount, userId, amount);
+
+            if (Number(result.changes) !== 1) {
+                db.exec("ROLLBACK");
+                return { success: false };
+            }
+
+            db.prepare(
+                "INSERT INTO economy_transactions (guild_id, user_id, amount, type, description) VALUES ('GLOBAL', ?, ?, ?, ?)"
+            ).run(userId, signedAmount, type, description);
+            const account = db.prepare("SELECT wallet FROM economy_global_users WHERE user_id = ?").get(userId);
+            db.exec("COMMIT");
+            return { success: true, wallet: account.wallet };
+        } catch (error) {
+            try { db.exec("ROLLBACK"); } catch {}
+            throw error;
+        }
+    }
+
     static async getGuildLevelLeaderboard(guildId, limit = 10) {
         return database.all(
             `SELECT user_id, xp, level
